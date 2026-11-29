@@ -265,9 +265,9 @@ float getElapsedSeconds();
 float getFloorY();
 
 // ------------------------------------------------------------
-// 수중 기포(220개) 및 부유 입자(260개) 시스템
+// 수중 기포(420개) 및 부유 입자(260개) 시스템
 // ------------------------------------------------------------
-const int BUBBLE_COUNT = 220;
+const int BUBBLE_COUNT = 420;
 const int DUST_COUNT = 260;
 struct WaterBubble {
     float x, z, y;
@@ -312,8 +312,8 @@ void initializeWaterParticles()
         waterBubbles[i].floor = (rand() % 2) + 1;
         placeInWalkableCell(waterBubbles[i].x, waterBubbles[i].z, waterBubbles[i].floor);
         waterBubbles[i].y = randomRange(0.08f, WALL_HEIGHT + 0.2f);
-        waterBubbles[i].speed = randomRange(0.22f, 0.58f);
-        waterBubbles[i].radius = randomRange(0.025f, 0.065f);
+        waterBubbles[i].speed = randomRange(0.30f, 0.72f);
+        waterBubbles[i].radius = randomRange(0.028f, 0.072f);
         waterBubbles[i].phase = randomRange(0.0f, 6.28318f);
         waterBubbles[i].drift = randomRange(0.035f, 0.13f);
     }
@@ -699,22 +699,29 @@ bool getPortholeSide(int row, int col, int& side)
     return false;
 }
 
-void drawWall(float x, float z, float floorY)
+void drawWall(float x, float z, float floorY, bool outerWall = false)
 {
-    // 기본 벽: 낡은 선체의 청회색 철판
+    // 미로 가장 바깥쪽 벽은 흰색, 내부 벽은 기존 청회색 철판 색상 유지
+    float body = outerWall ? 0.88f : 0.62f;
+    float bodyG = outerWall ? 0.91f : 0.66f;
+    float bodyB = outerWall ? 0.94f : 0.64f;
+    float top = outerWall ? 0.72f : 0.38f;
+    float baseR = outerWall ? 0.78f : 0.48f;
+    float baseG = outerWall ? 0.82f : 0.42f;
+    float baseB = outerWall ? 0.86f : 0.30f;
     drawCube(x + CELL * 0.5f, floorY + WALL_HEIGHT * 0.5f,
         z + CELL * 0.5f, CELL, WALL_HEIGHT, CELL,
-        0.62f, 0.66f, 0.64f);
+        body, bodyG, bodyB);
     drawCube(x + CELL * 0.5f, floorY + WALL_HEIGHT - 0.12f,
         z + CELL * 0.5f, CELL * 0.98f, 0.14f, CELL * 0.98f,
-        0.38f, 0.42f, 0.40f);
+        top, top + 0.04f, top + 0.06f);
     drawCube(x + CELL * 0.5f, floorY + 0.16f,
         z + CELL * 0.5f, CELL * 0.99f, 0.18f, CELL * 0.99f,
-        0.48f, 0.42f, 0.30f);
+        baseR, baseG, baseB);
 }
 
 // 현창이 있는 외벽은 통째로 막지 않고 네 부분으로 나누어 창문 구멍을 만든다.
-void drawWallWithPorthole(float x, float z, float floorY, int side)
+void drawWallWithPorthole(float x, float z, float floorY, int side, bool outerWall = false)
 {
     // 창문이 있는 외벽 셀은 일반 벽과 동일하게 셀 전체를 채우되,
     // 창문이 들어갈 중앙 부분만 비워 실제 구멍처럼 보이게 만든다.
@@ -726,37 +733,39 @@ void drawWallWithPorthole(float x, float z, float floorY, int side)
     const float wallCenterX = x + CELL * 0.5f;
     const float wallCenterZ = z + CELL * 0.5f;
 
-    // 창문 위와 아래의 벽은 셀 전체 깊이/너비를 유지한다.
+    // 창문 위아래 패널. 외곽 벽은 흰색으로 통일한다.
+    float wallR = outerWall ? 0.88f : 0.62f;
+    float wallG = outerWall ? 0.91f : 0.66f;
+    float wallB = outerWall ? 0.94f : 0.64f;
     float lowerHeight = openingBottom;
     drawCube(wallCenterX, floorY + lowerHeight * 0.5f, wallCenterZ,
-        side < 2 ? CELL : CELL,
-        lowerHeight,
-        side < 2 ? CELL : CELL,
-        0.62f, 0.66f, 0.64f);
+        CELL, lowerHeight, CELL, wallR, wallG, wallB);
 
     float upperHeight = WALL_HEIGHT - openingTop;
     drawCube(wallCenterX, floorY + openingTop + upperHeight * 0.5f, wallCenterZ,
         CELL, upperHeight, CELL,
-        0.085f, 0.115f, 0.13f);
+        outerWall ? 0.78f : 0.085f,
+        outerWall ? 0.82f : 0.115f,
+        outerWall ? 0.86f : 0.13f);
 
     // 창문 좌우(또는 앞뒤)의 벽 조각. 구멍은 셀의 중앙에 위치한다.
     if (side < 2) {
         drawCube(wallCenterX, floorY + WALL_HEIGHT * 0.5f,
             z + sideWidth * 0.5f,
             CELL, WALL_HEIGHT, sideWidth,
-            0.62f, 0.66f, 0.64f);
+            wallR, wallG, wallB);
         drawCube(wallCenterX, floorY + WALL_HEIGHT * 0.5f,
             z + CELL - sideWidth * 0.5f,
             CELL, WALL_HEIGHT, sideWidth,
-            0.62f, 0.66f, 0.64f);
+            wallR, wallG, wallB);
     }
     else {
         drawCube(x + sideWidth * 0.5f, floorY + WALL_HEIGHT * 0.5f,
             wallCenterZ, sideWidth, WALL_HEIGHT, CELL,
-            0.62f, 0.66f, 0.64f);
+            wallR, wallG, wallB);
         drawCube(x + CELL - sideWidth * 0.5f, floorY + WALL_HEIGHT * 0.5f,
             wallCenterZ, sideWidth, WALL_HEIGHT, CELL,
-            0.62f, 0.66f, 0.64f);
+            wallR, wallG, wallB);
     }
 
     // 창문 구멍의 위아래에만 얇은 녹슨 보강 테두리를 배치한다.
@@ -820,83 +829,141 @@ void drawPorthole(float x, float y, float z, float rotateY)
 // 현창에서 선실 안쪽으로 퍼지는 반투명 푸른빛 기둥
 // 현창에서 들어오는 가늘고 선명한 수중 광선.
 // 넓은 사각형 조명판 대신 여러 개의 얇은 광선과 작은 부유 입자로 표현한다.
+// 현창에서 들어오는 빛을 딱딱한 광선 면이 아니라,
+// 물속에 산란된 빛 입자와 바닥의 불규칙한 확산광으로 표현한다.
 void drawPortholeBeam(float x, float y, float z, float dirX, float dirZ)
 {
-    const float length = 4.8f;
     const float floorY = getFloorY();
-    // 각 현창은 위상이 조금씩 달라 빛이 동시에 깜빡이지 않는다.
-    float beamPhase = x * 0.73f + z * 0.19f;
-    float beamFlicker = getLightFlicker(getElapsedSeconds(), beamPhase);
     const float sideX = -dirZ;
     const float sideZ = dirX;
+    const float time = getElapsedSeconds();
+    const float phase = x * 0.73f + z * 0.19f;
 
     glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT |
-        GL_FOG_BIT | GL_CURRENT_BIT);
+        GL_FOG_BIT | GL_CURRENT_BIT | GL_POINT_BIT);
     glDisable(GL_LIGHTING);
     glDisable(GL_FOG);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-    // 깊이 테스트를 유지해 이미 렌더링된 물체 뒤쪽의 빛은 가려지게 한다.
     glDepthMask(GL_FALSE);
 
-    // 아주 희미한 외곽 산란광. 큰 면이 아니라 얇은 광선 주변에만 둔다.
-    glBegin(GL_QUADS);
-    glColor4f(0.48f, 0.67f, 0.66f, 0.045f * beamFlicker);
-    glVertex3f(x, y + 0.02f, z);
-    glVertex3f(x + dirX * 0.10f + sideX * 0.10f, y - 0.08f, z + dirZ * 0.10f + sideZ * 0.10f);
-    glColor4f(0.36f, 0.53f, 0.53f, 0.0f);
-    glVertex3f(x + dirX * length + sideX * 0.34f, floorY + 0.18f, z + dirZ * length + sideZ * 0.34f);
-    glVertex3f(x + dirX * length - sideX * 0.34f, floorY + 0.18f, z + dirZ * length - sideZ * 0.34f);
-    glEnd();
+    // 창문에서 시작되는 넓고 부드러운 수중 광막.
+    // 각 광막의 단면을 여러 단계로 나누어 가장자리가 직선처럼 끊기지 않게 한다.
+    for (int ribbon = 0; ribbon < 5; ++ribbon) {
+        const float ribbonOffset = (ribbon - 2.0f) * 0.16f;
+        glBegin(GL_TRIANGLE_STRIP);
+        for (int step = 0; step <= 52; ++step) {
+            const float u = (float)step / 52.0f;
+            const float along = 0.06f + u * 3.35f;
+            const float envelope = powf(sinf(PI * (0.08f + 0.88f * u)), 0.72f);
+            const float curve = u * u;
+            const float centerY = y - u * (y - floorY) * 0.78f
+                + 0.11f * sinf(time * 0.48f + phase + u * 4.1f + ribbon * 0.7f);
+            const float centerSide = ribbonOffset
+                + 0.23f * sinf(time * 0.36f + phase + u * 3.2f + ribbon * 1.3f)
+                + 0.16f * sinf(u * 5.5f + phase + ribbon) * curve;
+            const float halfWidth = 0.12f + u * (0.48f + ribbon * 0.025f);
 
-    // 세 개의 가는 광선: 강한 중심광 + 약한 주변광.
-    for (int ray = -1; ray <= 1; ++ray) {
-        float offset = ray * 0.12f;
-        float nearW = (ray == 0) ? 0.035f : 0.018f;
-        float farW = (ray == 0) ? 0.075f : 0.040f;
-        float endX = x + dirX * length + sideX * offset;
-        float endZ = z + dirZ * length + sideZ * offset;
+            // 단면을 5단계로 나누어 중앙은 밝고 바깥쪽은 부드럽게 사라지게 한다.
+            for (int edge = 0; edge < 5; ++edge) {
+                const float v = -1.0f + edge * 0.5f;
+                const float ripple = 1.0f
+                    + 0.20f * sinf(time * 0.58f + phase + u * 5.0f + ribbon)
+                    + 0.09f * cosf(u * 9.0f + ribbon * 1.7f);
+                const float side = centerSide + v * halfWidth * ripple;
+                const float edgeFade = powf(fmaxf(0.0f, 1.0f - fabsf(v)), 1.35f);
+                const float alpha = 0.145f * envelope * edgeFade
+                    * (0.86f + 0.14f * sinf(time * 0.65f + ribbon + u * 5.0f));
+                const float px = x + dirX * along + sideX * side;
+                const float pz = z + dirZ * along + sideZ * side;
 
-        glBegin(GL_QUADS);
-        glColor4f(0.72f, 0.84f, 0.80f, ((ray == 0) ? 0.22f : 0.105f) * beamFlicker);
-        glVertex3f(x + sideX * (offset - nearW), y - 0.02f, z + sideZ * (offset - nearW));
-        glVertex3f(x + sideX * (offset + nearW), y - 0.02f, z + sideZ * (offset + nearW));
-        glColor4f(0.52f, 0.68f, 0.64f, 0.0f);
-        glVertex3f(endX + sideX * farW, floorY + 0.16f, endZ + sideZ * farW);
-        glVertex3f(endX - sideX * farW, floorY + 0.16f, endZ - sideZ * farW);
+                glColor4f(0.42f + 0.05f * (1.0f - u),
+                    0.76f + 0.08f * (1.0f - u),
+                    0.88f + 0.07f * (1.0f - u), alpha);
+                glVertex3f(px, centerY + (ribbon - 2.0f) * 0.035f, pz);
+            }
+        }
         glEnd();
     }
 
-    // 창문 아래 바닥에 길고 희미한 반사광만 남긴다.
-    glBegin(GL_TRIANGLE_FAN);
-    glColor4f(0.48f, 0.65f, 0.61f, 0.055f * beamFlicker);
-    glVertex3f(x + dirX * 2.0f, floorY + 0.018f, z + dirZ * 2.0f);
-    for (int i = 0; i <= 36; ++i) {
-        float a = 2.0f * PI * (float)i / 36.0f;
-        float along = 2.0f + cosf(a) * 1.25f;
-        float across = sinf(a) * 0.30f;
-        glColor4f(0.40f, 0.56f, 0.53f, 0.0f);
-        glVertex3f(x + dirX * along + sideX * across,
-            floorY + 0.018f,
-            z + dirZ * along + sideZ * across);
+    // 창문 바로 앞에는 빛이 시작되는 은은한 산란광을 더한다.
+    // 단단한 사각형 대신 물결치는 불규칙한 타원형으로 표현한다.
+    for (int layer = 0; layer < 4; ++layer) {
+        const float cx = x + dirX * (0.10f + layer * 0.12f);
+        const float cz = z + dirZ * (0.10f + layer * 0.12f);
+        const float radiusSide = 0.34f + layer * 0.12f;
+        const float radiusForward = 0.24f + layer * 0.10f;
+        glBegin(GL_TRIANGLE_FAN);
+        glColor4f(0.48f, 0.82f, 0.91f, 0.075f - layer * 0.012f);
+        glVertex3f(cx, y - 0.02f, cz);
+        for (int i = 0; i <= 56; ++i) {
+            const float a = 2.0f * PI * (float)i / 56.0f;
+            const float wobble = 1.0f
+                + 0.15f * sinf(a * 3.0f + time * 0.62f + phase + layer)
+                + 0.07f * cosf(a * 5.0f - time * 0.43f);
+            glColor4f(0.42f, 0.76f, 0.86f, 0.0f);
+            glVertex3f(cx + dirX * cosf(a) * radiusForward * wobble
+                + sideX * sinf(a) * radiusSide * wobble,
+                y - 0.02f + 0.035f * sinf(time + a * 2.0f),
+                cz + dirZ * cosf(a) * radiusForward * wobble
+                + sideZ * sinf(a) * radiusSide * wobble);
+        }
+        glEnd();
     }
-    glEnd();
 
-    // 물속에 떠다니는 작은 입자: 광선 안에서만 희미하게 보인다.
-    glPointSize(2.0f);
+    // 빛 속의 부유 입자: 창문 가까이에서 조금 더 밝고 멀어질수록 희미해진다.
+    glPointSize(2.8f);
     glBegin(GL_POINTS);
-    for (int i = 0; i < 24; ++i) {
-        float t = (float)((i * 37) % 100) / 100.0f;
-        float lateral = ((float)((i * 19) % 17) / 16.0f - 0.5f) * 0.42f;
-        float px = x + dirX * (0.35f + t * (length - 0.5f)) + sideX * lateral;
-        float pz = z + dirZ * (0.35f + t * (length - 0.5f)) + sideZ * lateral;
-        float py = y - t * (y - floorY) + 0.04f * sinf((float)i);
-        glColor4f(0.72f, 0.82f, 0.76f, (0.10f + 0.08f * (1.0f - t)) * beamFlicker);
+    for (int i = 0; i < 92; ++i) {
+        const float u = (float)((i * 37 + 11) % 101) / 100.0f;
+        const float v = (float)((i * 53 + 7) % 97) / 96.0f;
+        const float along = 0.18f + u * 3.45f;
+        const float spread = 0.12f + u * 0.90f;
+        const float lateral = (v - 0.5f) * spread * 2.0f;
+        const float drift = 0.14f * sinf(time * 0.48f + i * 1.31f + phase);
+        const float px = x + dirX * along + sideX * (lateral + drift);
+        const float pz = z + dirZ * along + sideZ * (lateral + drift);
+        const float py = y - u * (y - floorY) * 0.70f
+            + 0.06f * sinf(time * 0.72f + i * 1.7f);
+        const float alpha = (0.035f + 0.045f * (1.0f - u))
+            * (0.65f + 0.35f * sinf(time * 0.7f + i));
+        glColor4f(0.62f, 0.88f, 0.94f, alpha);
         glVertex3f(px, py, pz);
     }
     glEnd();
+
+    // 바닥의 기존 물결 반사와 연결되는 넓고 흐릿한 빛 패치.
+    for (int patch = 0; patch < 6; ++patch) {
+        const float offsetAlong = 1.05f + patch * 0.40f
+            + 0.17f * sinf(time * 0.30f + phase + patch);
+        const float offsetSide = (patch - 2.5f) * 0.26f
+            + 0.19f * sinf(time * 0.38f + patch * 1.8f + phase);
+        const float cx = x + dirX * offsetAlong + sideX * offsetSide;
+        const float cz = z + dirZ * offsetAlong + sideZ * offsetSide;
+        const float length = 1.12f + 0.22f * sinf(time * 0.34f + patch);
+        const float width = 0.60f + 0.16f * cosf(time * 0.28f + patch * 1.4f);
+        const float strength = 0.075f + 0.025f * sinf(time * 0.55f + patch + phase);
+
+        glBegin(GL_TRIANGLE_FAN);
+        glColor4f(0.40f, 0.78f, 0.88f, strength);
+        glVertex3f(cx, floorY + 0.048f, cz);
+        for (int i = 0; i <= 72; ++i) {
+            const float a = 2.0f * PI * (float)i / 72.0f;
+            const float irregular = 1.0f
+                + 0.19f * sinf(3.0f * a + time * 0.68f + phase + patch)
+                + 0.11f * cosf(5.0f * a - time * 0.46f + patch * 0.8f)
+                + 0.07f * sinf(8.0f * a + time * 0.82f);
+            const float along = cosf(a) * length * irregular;
+            const float across = sinf(a) * width * irregular;
+            glColor4f(0.34f, 0.70f, 0.84f, 0.0f);
+            glVertex3f(cx + dirX * along + sideX * across,
+                floorY + 0.048f,
+                cz + dirZ * along + sideZ * across);
+        }
+        glEnd();
+    }
 
     glPopAttrib();
 }
@@ -956,10 +1023,12 @@ void drawWaterCaustics(float floorY)
 {
     float t = getElapsedSeconds();
     int rows = getRows(), cols = getCols();
+
     glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_CURRENT_BIT);
     glDisable(GL_LIGHTING);
     glDisable(GL_FOG);
     glEnable(GL_BLEND);
+    // 밝은 물빛이 기존 바닥 위에 더해지도록 가산 블렌딩
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
@@ -968,28 +1037,58 @@ void drawWaterCaustics(float floorY)
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < cols; ++c) {
             if (getMazeRow(r)[c] == '#') continue;
+
             float x0 = c * CELL, z0 = r * CELL;
-            const int n = 8;
+            const int n = 18;
+
+            // 현창이 있는 외벽 주변에 물빛이 더 강하게 모이도록 한다.
+            float edgeDist = (float)(c < cols - 1 - c ? c : cols - 1 - c);
+            float rowDist = (float)(r < rows - 1 - r ? r : rows - 1 - r);
+            float nearWindow = 1.0f - fminf(1.0f, fminf(edgeDist, rowDist) / 4.0f);
+            nearWindow = 0.48f + nearWindow * 0.52f;
+
             for (int iz = 0; iz < n; ++iz) {
                 float za = z0 + CELL * iz / n;
                 float zb = z0 + CELL * (iz + 1) / n;
                 glBegin(GL_TRIANGLE_STRIP);
+
                 for (int ix = 0; ix <= n; ++ix) {
                     float x = x0 + CELL * ix / n;
+
                     for (int k = 0; k < 2; ++k) {
                         float z = (k == 0) ? za : zb;
-                        float wave = sinf(x * 2.4f + t * 1.7f) * cosf(z * 2.0f - t * 1.35f)
-                            + 0.45f * sinf((x + z) * 3.1f - t * 1.1f);
-                        float shimmer = 0.5f + 0.5f * wave / 1.45f;
-                        float alpha = 0.018f + shimmer * 0.055f;
-                        glColor4f(0.60f, 0.82f, 0.78f, alpha);
-                        glVertex3f(x, floorY + 0.028f, z);
+
+                        // 넓고 부드러운 파동 + 빠르게 움직이는 잔물결을 겹쳐 표현
+                        float broadWave =
+                            sinf(x * 0.92f + t * 1.15f) *
+                            cosf(z * 0.86f - t * 0.92f);
+                        float fineWave =
+                            sinf((x + z) * 2.15f - t * 1.65f) *
+                            cosf((x - z) * 1.75f + t * 1.20f);
+
+                        float wave = broadWave * 0.65f + fineWave * 0.35f;
+                        float shimmer = 0.5f + 0.5f * wave;
+
+                        // 밝은 물결 띠가 나타나도록 파동의 고점과 저점 대비를 강화
+                        float crest = fmaxf(0.0f, (sinf(wave * 5.0f + t * 0.65f) - 0.05f));
+                        float alpha = (0.10f + shimmer * 0.16f + crest * 0.17f)
+                            * nearWindow;
+
+                        // 바닥 전체를 하얗게 만들지 않고 청록색 물빛만 선명하게 더한다.
+                        float tint = 0.5f + 0.5f * sinf(wave * 3.0f - t * 0.55f);
+                        glColor4f(0.34f + tint * 0.16f,
+                            0.76f + tint * 0.20f,
+                            0.86f + tint * 0.14f,
+                            alpha);
+
+                        glVertex3f(x, floorY + 0.042f, z);
                     }
                 }
                 glEnd();
             }
         }
     }
+
     glPopAttrib();
 }
 
@@ -1237,11 +1336,13 @@ void drawMaze()
 
             drawFloorTile(x, z, row, col, floorY);
             if (tile == '#') {
+                const bool outerWall =
+                    (row == 0 || row == rows - 1 || col == 0 || col == cols - 1);
                 int portholeSide = -1;
                 if (getPortholeSide(row, col, portholeSide))
-                    drawWallWithPorthole(x, z, floorY, portholeSide);
+                    drawWallWithPorthole(x, z, floorY, portholeSide, outerWall);
                 else
-                    drawWall(x, z, floorY);
+                    drawWall(x, z, floorY, outerWall);
             }
             else if (currentFloor == 1) {
                 int treasureIndex = -1;
@@ -1875,8 +1976,8 @@ void drawMiniMap()
 void setupLighting()
 {
     // 심해 분위기: 전체 환경광을 크게 낮춰 창문과 손전등만 눈에 띄게 한다.
-    GLfloat ambient[] = { 0.105f, 0.115f, 0.112f, 1.0f };
-    GLfloat diffuse[] = { 0.075f, 0.085f, 0.082f, 1.0f };
+    GLfloat ambient[] = { 0.125f, 0.137f, 0.134f, 1.0f };
+    GLfloat diffuse[] = { 0.084f, 0.095f, 0.092f, 1.0f };
     GLfloat specular[] = { 0.035f, 0.040f, 0.038f, 1.0f };
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
     glLightfv(GL_LIGHT0, GL_DIFFUSE, diffuse);
@@ -2169,7 +2270,7 @@ void mouseLook(int x, int y)
 // ------------------------------------------------------------
 void init()
 {
-    glClearColor(0.0010f, 0.0013f, 0.0015f, 1.0f);
+    glClearColor(0.0020f, 0.0025f, 0.0028f, 1.0f);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_LIGHTING);
     glEnable(GL_LIGHT0);
@@ -2182,7 +2283,7 @@ void init()
     GLfloat fogColor[] = { 0.055f, 0.070f, 0.068f, 1.0f };
     glFogfv(GL_FOG_COLOR, fogColor);
     glFogi(GL_FOG_MODE, GL_EXP2);
-    glFogf(GL_FOG_DENSITY, 0.0065f);
+    glFogf(GL_FOG_DENSITY, 0.0061f);
 
     initializeWaterParticles();
 
