@@ -26,30 +26,48 @@
 //   R            : 게임 재시작
 //   ESC          : 종료
 //
-// 1층: 보물 3개 수집 -> 2층 계단 개방
+// 맵 크기: 1층 30행 x 15열, 2층 15행 x 15열 (셀 크기 2.0)
+// 1층: 보물 3개 수집 -> 외벽에 붙은 계단 개방
 // 2층: 추격 NPC를 피해 탈출구 도달
 // ============================================================
 
-const int FLOOR1_ROWS = 15;
+const int FLOOR1_ROWS = 30;
 const int FLOOR1_COLS = 15;
 const int FLOOR2_ROWS = 15;
 const int FLOOR2_COLS = 15;
+const int STAIR_ROW = 27;
+const int STAIR_COL = 13;
 
 const char* floor1[FLOOR1_ROWS] = {
     "###############",
     "#S....#.......#",
+    "#.....#.......#",
+    "#.##..#..###..#",
     "#.##..#..###..#",
     "#....K...#....#",
+    "#........#....#",
+    "###.####.#.##.#",
     "###.####.#.##.#",
     "#...#....#....#",
+    "#...#....#....#",
+    "#.#.#.####.##.#",
     "#.#.#.####.##.#",
     "#.#...#....#..#",
+    "#.#...#....#..#",
+    "#.###.#.##.#..#",
     "#.###.#.##.#..#",
     "#...#...#..#..#",
+    "#...#...#..#..#",
     "#.#.###.#.##..#",
-    "#...K...#...U.#",
+    "#.#.###.#.##..#",
+    "#...K...#.....#",
+    "#.......#.....#",
+    "###.#####.##..#",
     "###.#####.##..#",
     "#....K.......##",
+    "#.............#",
+    "#............U.",
+    "#.............#",
     "###############"
 };
 
@@ -83,6 +101,7 @@ float playerX = 3.0f, playerZ = 3.0f;
 float playerAngle = 0.0f, cameraPitch = 0.0f;
 float playerJumpHeight = 0.0f, playerJumpVelocity = 0.0f;
 float playerStairHeight = 0.0f;
+float stairWalkPhase = 0.0f;
 bool jumpKeyWasDown = false;
 float mouseSensitivity = 0.0035f;
 int currentFloor = 1;
@@ -680,12 +699,11 @@ bool getPortholeSide(int row, int col, int& side)
         return false;
     }
 
-    // 배의 좌우 외벽: 복도 전체에 일정한 간격으로 현창 7개씩 배치
-    // 홀수 행을 사용해 벽 사이에 창문이 고르게 분포하도록 한다.
-    if (col == 0 && (row == 1 || row == 3 || row == 5 || row == 7 || row == 9 || row == 11 || row == 13)) {
+    // 1층은 30행으로 확장했으므로 좌우 외벽 현창도 홀수 행마다 균등 배치
+    if (col == 0 && row > 0 && row < FLOOR1_ROWS - 1 && row % 2 == 1) {
         side = 0; return true;
     }
-    if (col == FLOOR1_COLS - 1 && (row == 1 || row == 3 || row == 5 || row == 7 || row == 9 || row == 11 || row == 13)) {
+    if (col == FLOOR1_COLS - 1 && row > 0 && row < FLOOR1_ROWS - 1 && row % 2 == 1) {
         side = 1; return true;
     }
     // 선수(앞쪽)와 선미(뒤쪽) 외벽에도 현창을 추가한다.
@@ -977,9 +995,9 @@ void drawPortholes(float floorY)
     float rightX = (cols - 1) * CELL;
 
     if (currentFloor == 1) {
-        const int windowRows[7] = { 1, 3, 5, 7, 9, 11, 13 };
-        for (int i = 0; i < 7; ++i) {
-            float z = windowRows[i] * CELL + CELL * 0.5f;
+        // 30행에 맞춰 좌우 외벽 현창을 홀수 행마다 배치한다.
+        for (int row = 1; row < rows - 1; row += 2) {
+            float z = row * CELL + CELL * 0.5f;
             drawPorthole(leftX, y, z, 90.0f);
             drawPorthole(rightX, y, z, -90.0f);
             drawPortholeBeam(leftX + 0.02f, y, z, 1.0f, 0.0f);
@@ -1119,21 +1137,76 @@ void drawCeilingAndBeams(float floorY)
 // ------------------------------------------------------------
 void drawStaircase(float x, float y, float z, bool unlocked)
 {
-    float r = unlocked ? 0.24f : 0.20f;
-    float g = unlocked ? 0.65f : 0.25f;
-    float b = unlocked ? 0.85f : 0.28f;
+    // 선실 바닥에서 외부 상부 갑판으로 이어지는 계단.
+    // 발판 아래는 주변 선체 벽과 같은 색의 계단형 막음벽으로 채워
+    // 검은 틈이나 떠 있는 계단처럼 보이지 않게 한다.
+    const int stepCount = 17;
+    const float rise = FLOOR2_Y / (float)stepCount;
+    const float run = 0.43f;
+    const float treadDepth = 0.48f;
+    const float treadWidth = 1.48f;
+    const float startX = x - 4.55f;
+    const float centerZ = z;
 
-    // 플레이어가 남쪽(+Z)에서 접근하므로 낮은 발판부터 북쪽(-Z)으로 올라가도록 배치.
-    // 각 발판은 폭 1.55, 깊이 0.62이며 높이는 0.20씩 증가한다.
-    for (int i = 0; i < 5; ++i) {
-        float top = 0.20f * (i + 1);
-        float stepZ = z + 0.72f - i * 0.36f;
-        drawCube(x, y + top * 0.5f, stepZ,
-            1.55f, top, 0.62f, r, g, b);
+    const float metalR = unlocked ? 0.30f : 0.19f;
+    const float metalG = unlocked ? 0.70f : 0.29f;
+    const float metalB = unlocked ? 0.82f : 0.34f;
+
+    // 계단 아래쪽을 일반 벽과 같은 어두운 청회색의 솔리드 구조로 채운다.
+    // 각 단 아래에 쌓이는 블록이 계단형 외벽을 만들어 빈 공간을 가린다.
+    for (int i = 0; i < stepCount; ++i) {
+        const float top = rise * (float)i;
+        const float stepX = startX + run * (float)i;
+        if (top > 0.015f) {
+            drawCube(stepX, y + top * 0.5f, centerZ,
+                treadDepth + 0.025f, top, treadWidth + 0.04f,
+                0.075f, 0.105f, 0.115f);
+        }
     }
-    // 최상단 랜딩 플랫폼
-    drawCube(x, y + 0.60f, z - 1.48f,
-        1.70f, 0.20f, 0.76f, 0.20f, 0.28f, 0.30f);
+
+    // 진입부 바닥 발판
+    drawCube(startX - 0.48f, y + 0.08f, centerZ,
+        0.90f, 0.16f, treadWidth + 0.12f,
+        0.16f, 0.24f, 0.27f);
+
+    // 개별 금속 디딤판과 밝은 앞쪽 노징
+    for (int i = 0; i < stepCount; ++i) {
+        const float top = rise * (float)(i + 1);
+        const float stepX = startX + run * (float)i;
+        drawCube(stepX, y + top - rise * 0.5f, centerZ,
+            treadDepth, rise, treadWidth, metalR, metalG, metalB);
+
+        drawCube(stepX + treadDepth * 0.5f - 0.025f,
+            y + top - 0.025f, centerZ,
+            0.055f, 0.045f, treadWidth * 0.98f,
+            0.48f, 0.72f, 0.76f);
+    }
+
+    const float topX = startX + run * (float)(stepCount - 1) + 0.62f;
+    drawCube(topX, y + FLOOR2_Y - 0.10f, centerZ,
+        1.55f, 0.20f, treadWidth + 0.18f,
+        0.20f, 0.34f, 0.38f);
+
+    // 양쪽 난간
+    for (int side = -1; side <= 1; side += 2) {
+        const float railZ = centerZ + side * (treadWidth * 0.5f + 0.06f);
+        const float x1 = startX - 0.12f;
+        const float x2 = topX + 0.62f;
+        const float y1 = y + 0.78f;
+        const float y2 = y + FLOOR2_Y + 0.78f;
+        glLineWidth(4.0f);
+        glColor3f(0.30f, 0.48f, 0.52f);
+        glBegin(GL_LINES);
+        glVertex3f(x1, y1, railZ);
+        glVertex3f(x2, y2, railZ);
+        glEnd();
+        glLineWidth(1.0f);
+    }
+
+    // 상단 외부 갑판에 자연스럽게 이어지는 출구 프레임
+    drawCube(topX + 0.88f, y + FLOOR2_Y + 0.95f, centerZ,
+        0.16f, 1.90f, treadWidth + 0.30f,
+        0.12f, 0.23f, 0.27f);
 }
 
 void drawCeilingLamp(float x, float y, float z)
@@ -1214,7 +1287,7 @@ void drawMapObjects(float floorY)
 // 보물 상태 및 미로 렌더링
 // ------------------------------------------------------------
 bool treasureCollected[3] = { false, false, false };
-const int treasureRow[3] = { 3, 11, 13 };
+const int treasureRow[3] = { 5, 21, 25 };
 const int treasureCol[3] = { 5, 4, 5 };
 
 const int TREASURE_PARTICLE_COUNT = 72;
@@ -1356,7 +1429,7 @@ void drawMaze()
                 if (tile == 'U') {
                     glPushMatrix();
                     glTranslatef(x + CELL * 0.5f, floorY, z + CELL * 0.5f);
-                    drawStaircase(0.0f, 0.0f, -0.45f, stairUnlocked);
+                    drawStaircase(0.0f, 0.0f, 0.0f, stairUnlocked);
                     glPopMatrix();
                 }
             }
@@ -1394,30 +1467,70 @@ bool circleHits(float x, float z, float ox, float oz, float radius)
 
 void getStairOrigin(float& x, float& z)
 {
-    // floor1의 U 타일(row 11, col 12) 중앙
-    x = 12.0f * CELL + CELL * 0.5f;
-    z = 11.0f * CELL + CELL * 0.5f;
+    // U 타일(row 27, col 13)을 계단의 기준점으로 사용한다.
+    x = STAIR_COL * CELL + CELL * 0.5f;
+    z = STAIR_ROW * CELL + CELL * 0.5f;
 }
 
 float getStairGroundHeight(float x, float z)
 {
-    if (currentFloor != 1) return 0.0f;
+    if (currentFloor != 1 || !stairUnlocked) return 0.0f;
+
     float sx, sz;
     getStairOrigin(sx, sz);
 
-    // 렌더링된 발판과 동일한 중심/폭/깊이를 사용한다.
-    if (fabsf(x - sx) > 0.775f + PLAYER_RADIUS) return 0.0f;
+    const int stepCount = 17;
+    const float run = 0.43f;
+    const float treadDepth = 0.48f;
+    const float treadWidth = 1.48f;
+    const float rise = FLOOR2_Y / (float)stepCount;
+    const float startX = sx - 4.55f;
+    const float firstEdge = startX - 0.42f;
+    const float topLandingStart =
+        startX + run * (float)(stepCount - 1) + 0.20f;
+    const float topLandingEnd = topLandingStart + 1.55f;
 
-    float highest = 0.0f;
-    for (int i = 0; i < 5; ++i) {
-        float stepZ = sz + 0.72f - i * 0.36f;
-        if (fabsf(z - stepZ) <= 0.31f + PLAYER_RADIUS)
-            highest = 0.20f * (i + 1);
+    // 계단의 양쪽 난간 안쪽에서만 계단 높이를 적용한다.
+    if (fabsf(z - sz) > treadWidth * 0.5f - PLAYER_RADIUS * 0.15f)
+        return 0.0f;
+    if (x < firstEdge || x > topLandingEnd)
+        return 0.0f;
+
+    // 진입 발판은 1층 바닥 높이와 연결한다.
+    if (x < startX - treadDepth * 0.5f)
+        return 0.0f;
+
+    // 각 디딤판의 실제 앞 모서리에서 한 단씩 높이가 올라가도록 계산한다.
+    // 완만한 램프가 아니라 발판마다 높이가 유지되는 계단형 높이 프로파일이다.
+    const float blendWidth = 0.11f;
+    float height = 0.0f;
+
+    for (int i = 0; i < stepCount; ++i) {
+        const float riserX = startX + run * (float)i - treadDepth * 0.5f;
+        const float lower = riserX - blendWidth * 0.5f;
+        const float upper = riserX + blendWidth * 0.5f;
+        const float stepTop = rise * (float)(i + 1);
+
+        if (x >= upper) {
+            height = stepTop;
+        }
+        else if (x > lower && x < upper) {
+            const float t = (x - lower) / blendWidth;
+            const float smooth = t * t * (3.0f - 2.0f * t);
+            height = rise * (float)i + rise * smooth;
+            break;
+        }
+        else {
+            break;
+        }
     }
-    // 최상단 플랫폼은 5번째 발판과 자연스럽게 겹치도록 설정
-    if (fabsf(z - (sz - 1.48f)) <= 0.38f + PLAYER_RADIUS)
-        highest = 1.00f;
-    return highest;
+
+    if (x >= topLandingStart)
+        height = FLOOR2_Y;
+
+    if (height < 0.0f) height = 0.0f;
+    if (height > FLOOR2_Y) height = FLOOR2_Y;
+    return height;
 }
 
 bool hitsDecorativeObject(float x, float z)
@@ -1471,27 +1584,35 @@ bool canPlayerOccupy(float x, float z)
     (void)floorY;
     int rows = getRows(), cols = getCols();
 
+    bool stairExitLane = false;
+    if (currentFloor == 1 && stairUnlocked) {
+        float sx, sz;
+        getStairOrigin(sx, sz);
+        stairExitLane = (fabsf(z - sz) < 1.05f &&
+            x >= sx - 5.35f && x <= cols * CELL + 2.8f);
+    }
+
+    // 계단은 보물 3개를 모아 잠금 해제하기 전에는 통과할 수 없는 구조물이다.
+    // 잠긴 상태에서도 플레이어가 계단 메시 아래로 빠져나가지 않도록 입구를 막는다.
+    if (currentFloor == 1) {
+        float sx, sz;
+        getStairOrigin(sx, sz);
+        const float stairStartX = sx - 4.55f - 0.42f;
+        const float stairEndX = sx - 4.55f + 0.43f * 16.0f + 1.55f;
+        const bool insideStairLane =
+            fabsf(z - sz) < 1.48f * 0.5f + PLAYER_RADIUS &&
+            x >= stairStartX && x <= stairEndX;
+
+        if (insideStairLane && !stairUnlocked)
+            return false;
+    }
     if (x - PLAYER_RADIUS < 0.0f || z - PLAYER_RADIUS < 0.0f ||
-        x + PLAYER_RADIUS >= cols * CELL ||
+        (!stairExitLane && x + PLAYER_RADIUS >= cols * CELL) ||
         z + PLAYER_RADIUS >= rows * CELL)
         return false;
 
     // 통, 상자, 기둥, 해초, 잔해와의 원형 근사 충돌
     if (hitsDecorativeObject(x, z)) return false;
-
-    // 계단은 한 칸씩만 올라갈 수 있다. 다음 발판의 높이에 점프 중
-    // 도달하기 전에는 플레이어의 수평 이동을 막아 발판을 통과하지 못하게 한다.
-    if (currentFloor == 1) {
-        float requiredHeight = getStairGroundHeight(x, z);
-        if (requiredHeight > playerStairHeight + 0.001f) {
-            if (!stairUnlocked) return false;
-            // 현재 착지 높이에서 바로 다음 20cm 발판만 허용한다.
-            if (requiredHeight > playerStairHeight + 0.205f) return false;
-            // 점프 중 발이 다음 발판 상단보다 충분히 높아졌을 때만 수평 진입 허용
-            if (playerJumpHeight + playerStairHeight < requiredHeight + 0.015f)
-                return false;
-        }
-    }
 
     int minCol = (int)floor((x - PLAYER_RADIUS) / CELL);
     int maxCol = (int)floor((x + PLAYER_RADIUS) / CELL);
@@ -1500,8 +1621,16 @@ bool canPlayerOccupy(float x, float z)
 
     for (int row = minRow; row <= maxRow; ++row) {
         for (int col = minCol; col <= maxCol; ++col) {
-            if (row < 0 || row >= rows || col < 0 || col >= cols)
+            if (row < 0 || row >= rows || col < 0)
                 return false;
+            // 잠금 해제된 계단 통로에서는 맵 오른쪽 경계 밖으로 나가는 이동을 허용한다.
+            if (col >= cols) {
+                if (stairExitLane && row == STAIR_ROW)
+                    continue;
+                return false;
+            }
+            if (stairExitLane && row == STAIR_ROW && col == cols - 1)
+                continue; // 계단 출구를 막는 외벽 충돌만 통과
             if (getMazeRow(row)[col] != '#')
                 continue;
 
@@ -1540,7 +1669,7 @@ void collectTreasureIfNear()
             setMessage(msg);
             if (treasureCount >= TOTAL_TREASURES) {
                 stairUnlocked = true;
-                setMessage("All treasures found! Go to the staircase and press SPACE to jump up.");
+                setMessage("All treasures found! Walk up the staircase to the upper deck.");
             }
         }
     }
@@ -1558,6 +1687,7 @@ void enterSecondFloor()
     playerJumpHeight = 0.0f;
     playerJumpVelocity = 0.0f;
     playerStairHeight = 0.0f;
+    stairWalkPhase = 0.0f;
     playerAngle = 0.0f;
     cameraPitch = 0.0f;
     npcX = 13.0f;
@@ -1576,10 +1706,9 @@ void interact()
         // 현창 근처에서는 조사 메시지를 표시
         float leftX = CELL - 0.18f;
         float rightX = (FLOOR1_COLS - 1) * CELL + 0.18f;
-        const int windowRows[7] = { 1, 3, 5, 7, 9, 11, 13 };
         float nearestWindow = 9999.0f;
-        for (int i = 0; i < 7; ++i) {
-            float wz = windowRows[i] * CELL + CELL * 0.5f;
+        for (int row = 1; row < FLOOR1_ROWS - 1; row += 2) {
+            float wz = row * CELL + CELL * 0.5f;
             nearestWindow = fminf(nearestWindow, distance2D(playerX, playerZ, leftX, wz));
             nearestWindow = fminf(nearestWindow, distance2D(playerX, playerZ, rightX, wz));
         }
@@ -1595,7 +1724,7 @@ void interact()
                 if (!stairUnlocked)
                     setMessage("The staircase is locked. Find all 3 treasures first.");
                 else
-                    setMessage("Hold a direction and tap SPACE to jump onto each stair.");
+                    setMessage("Walk forward up the staircase. SPACE is not required.");
             }
             else
                 setMessage("Explore the cargo deck and collect all treasures.");
@@ -1919,8 +2048,10 @@ void drawMiniMap()
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < cols; ++c) {
             char t = getMazeRow(r)[c];
-            if (t == '#') glColor3f(0.35f, 0.43f, 0.45f);
-            else if (t == 'U') glColor3f(0.15f, 0.85f, 1.0f);
+            const bool stairFootprint = (currentFloor == 1 && r == STAIR_ROW &&
+                c >= 10 && c <= 14);
+            if (stairFootprint || t == 'U') glColor3f(1.0f, 0.20f, 0.82f);
+            else if (t == '#') glColor3f(0.35f, 0.43f, 0.45f);
             else if (t == 'E') glColor3f(0.15f, 1.0f, 0.35f);
             else if (t == 'K') glColor3f(1.0f, 0.72f, 0.08f);
             else glColor3f(0.06f, 0.15f, 0.19f);
@@ -1958,7 +2089,9 @@ void drawMiniMap()
 
     glColor3f(0.7f, 0.9f, 1.0f);
     glRasterPos2f(mapX, mapY - 17);
-    const char* label = currentFloor == 1 ? "DECK 1 MAP (cyan: you)" : "DECK 2 MAP (red: pursuer)";
+    const char* label = currentFloor == 1
+        ? "DECK 1 MAP (cyan: you, magenta: stairs)"
+        : "DECK 2 MAP (red: pursuer)";
     for (const char* p = label; *p; ++p)
         glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, *p);
 
@@ -1995,8 +2128,8 @@ void setupLighting()
             lightX[2] = (FLOOR1_COLS - 1) * CELL - 0.22f;
             lightX[3] = (FLOOR1_COLS - 1) * CELL - 0.22f;
             lightX[4] = 7.0f * CELL; lightX[5] = 7.0f * CELL;
-            lightZ[0] = 3.0f * CELL; lightZ[1] = 9.0f * CELL;
-            lightZ[2] = 3.0f * CELL; lightZ[3] = 9.0f * CELL;
+            lightZ[0] = 5.0f * CELL; lightZ[1] = 21.0f * CELL;
+            lightZ[2] = 5.0f * CELL; lightZ[3] = 21.0f * CELL;
             lightZ[4] = CELL + 0.22f; lightZ[5] = (FLOOR1_ROWS - 1) * CELL - 0.22f;
         }
         else {
@@ -2056,7 +2189,8 @@ void display()
     float dirX = sinf(playerAngle) * horizontal;
     float dirY = sinf(cameraPitch);
     float dirZ = cosf(playerAngle) * horizontal;
-    float eyeY = getFloorY() + 0.78f + playerStairHeight + playerJumpHeight;
+    float stairStepBob = (playerStairHeight > 0.02f) ? 0.028f * fabsf(sinf(stairWalkPhase)) : 0.0f;
+    float eyeY = getFloorY() + 0.78f + playerStairHeight + playerJumpHeight + stairStepBob;
 
     gluLookAt(playerX, eyeY, playerZ,
         playerX + dirX, eyeY + dirY, playerZ + dirZ,
@@ -2112,6 +2246,7 @@ void restartGame()
     playerJumpHeight = 0.0f;
     playerJumpVelocity = 0.0f;
     playerStairHeight = 0.0f;
+    stairWalkPhase = 0.0f;
     jumpKeyWasDown = false;
     treasureCount = 0;
     for (int i = 0; i < TREASURE_PARTICLE_COUNT; ++i)
@@ -2145,9 +2280,21 @@ void keyboard(unsigned char key, int, int)
         setMessage(flashlightOn ? "Flashlight ON." : "Flashlight OFF.");
         break;
     case 'e': case 'E': interact(); break;
-    case 32: // SPACE: 점프
+    case 32: // SPACE: 점프 / 계단 한 단 오르기
         if (!jumpKeyWasDown && !gameWon && !gameLost && playerJumpHeight <= 0.001f) {
-            playerJumpVelocity = 3.55f;
+            float stairX, stairZ;
+            getStairOrigin(stairX, stairZ);
+            bool nearStairs = currentFloor == 1 &&
+                fabsf(playerZ - stairZ) < 1.05f &&
+                playerX >= stairX - 5.25f &&
+                playerX <= stairX + 3.8f;
+            if (nearStairs && stairUnlocked) {
+                // 계단에서는 점프 입력이 다음 발판 높이까지 확실히 도달하도록 상승력을 보강
+                playerJumpVelocity = 4.8f;
+            }
+            else {
+                playerJumpVelocity = 3.55f;
+            }
             jumpKeyWasDown = true;
         }
         break;
@@ -2189,8 +2336,7 @@ void updateMovement()
     updateTreasureParticles(dt);
     updateWaterParticles(dt);
 
-    // 점프 물리: 발판 착지 판정이 가능하도록 지면 높이에서 먼저 강제 clamp하지 않는다.
-    float previousJumpHeight = playerJumpHeight;
+    // 일반 점프 물리. 계단에서는 점프 없이 자동으로 경사를 따라 올라간다.
     if (playerJumpHeight > 0.0f || playerJumpVelocity > 0.0f) {
         const float ascentGravity = 8.0f;
         const float descentGravity = 13.0f;
@@ -2210,32 +2356,37 @@ void updateMovement()
         movePlayer(forward, strafe, dt);
 
     if (currentFloor == 1) {
-        float stairHeight = getStairGroundHeight(playerX, playerZ);
+        const float targetStairHeight = getStairGroundHeight(playerX, playerZ);
+        const float heightDiff = targetStairHeight - playerStairHeight;
 
-        // 하강 중 플레이어의 발이 다음 발판 상단을 통과하는 순간 착지시킨다.
-        // 각 착지 때 점프 높이를 0으로 초기화하므로 스페이스바를 다시 눌러야 다음 단으로 오른다.
-        if (stairHeight > playerStairHeight + 0.001f && playerJumpVelocity <= 0.0f) {
-            float neededJump = stairHeight - playerStairHeight;
-            // 한 프레임 사이에 착지 높이를 지나쳐도 놓치지 않도록 교차 판정한다.
-            if (previousJumpHeight >= neededJump &&
-                playerJumpHeight <= neededJump &&
-                stairHeight <= playerStairHeight + 0.205f) {
-                playerStairHeight = stairHeight;
-                playerJumpHeight = 0.0f;
-                playerJumpVelocity = 0.0f;
-            }
-        }
+        // 발판별 계단 높이를 따라가며 각 단의 높이 변화가 짧게 이어지도록 한다.
+        // 계단에 진입하면 SPACE 없이도 발판 높이에 맞춰 플레이어가 올라간다.
+        const float climbFollowSpeed = 5.2f;
+        const float maxHeightChange = climbFollowSpeed * dt;
+        if (heightDiff > maxHeightChange)
+            playerStairHeight += maxHeightChange;
+        else if (heightDiff < -maxHeightChange)
+            playerStairHeight -= maxHeightChange;
+        else
+            playerStairHeight = targetStairHeight;
 
-        // 계단 바깥으로 완전히 이동한 뒤에만 지면 높이로 내려온다.
-        if (stairHeight <= 0.001f && playerJumpHeight <= 0.001f &&
-            playerJumpVelocity <= 0.0f) {
-            playerStairHeight = 0.0f;
-        }
+        if (playerStairHeight < 0.0f) playerStairHeight = 0.0f;
+        if (playerStairHeight > FLOOR2_Y) playerStairHeight = FLOOR2_Y;
 
-        // 최상단 플랫폼(1.00)에 착지한 뒤 북쪽(-Z)으로 조금 더 이동하면 2층으로 이동
-        if (stairUnlocked && playerStairHeight >= 0.99f &&
-            playerJumpHeight <= 0.02f &&
-            playerZ < (11.0f * CELL + CELL * 0.5f - 2.05f)) {
+        // 계단 위에서 움직일 때만 아주 작은 보행 리듬을 준다.
+        const bool moving = keyW || keyA || keyS || keyD;
+        if (targetStairHeight > 0.02f && moving)
+            stairWalkPhase += dt * ((GetAsyncKeyState(VK_SHIFT) & 0x8000) ? 10.0f : 7.0f);
+        else
+            stairWalkPhase *= 0.90f;
+
+        // 상단 랜딩에 도달하면 높이를 고정한 뒤 2층으로 전환한다.
+        float stairX, stairZ;
+        getStairOrigin(stairX, stairZ);
+        const float topLandingX = stairX - 4.55f + 0.43f * 16.0f + 0.20f;
+        if (stairUnlocked && playerStairHeight >= FLOOR2_Y - 0.035f &&
+            targetStairHeight >= FLOOR2_Y - 0.01f &&
+            playerX >= topLandingX && fabsf(playerZ - stairZ) < 1.10f) {
             enterSecondFloor();
         }
     }
