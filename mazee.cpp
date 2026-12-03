@@ -1,4 +1,4 @@
-#include <GL/glut.h>
+﻿#include <GL/glut.h>
 #include <GL/glu.h>
 #include <windows.h>
 #include <cmath>
@@ -20,9 +20,10 @@
 //   A / D        : 좌우 이동
 //   SHIFT        : 달리기
 //   F            : 손전등 켜기 / 끄기
-//   조명          : 1·2층 현창 빛 + 수중 안개 + 바닥 코스틱 + 해초/잔해 조명 + 기포/부유 입자 (자동)
+//   조명          : 1·2층 현창 빛 + 수중 안개 + 바닥 코스틱 + 기포/부유 입자 (자동)
 //   SPACE        : 점프 (계단 발판을 한 칸씩 오르기)
-//   E            : 현창 조사\n//   SOR OBJ      : 1층 row=9, col=6 위치에 배치 (아래 설정값으로 변경 가능)
+//   E            : 상호작용 / 잠수정 탑승
+//   T            : 1층 계단 앞 / 2층 잠수정 앞으로 순간이동
 //   R            : 게임 재시작
 //   ESC          : 종료
 //
@@ -41,51 +42,51 @@ const int STAIR_COL = 13;
 const char* floor1[FLOOR1_ROWS] = {
     "###############",
     "#S....#.......#",
-    "#.....#.......#",
-    "#.##..#..###..#",
-    "#.##..#..###..#",
-    "#....K...#....#",
-    "#........#....#",
-    "###.####.#.##.#",
-    "###.####.#.##.#",
-    "#...#....#....#",
-    "#...#....#....#",
-    "#.#.#.####.##.#",
-    "#.#.#.####.##.#",
-    "#.#...#....#..#",
-    "#.#...#....#..#",
-    "#.###.#.##.#..#",
-    "#.###.#.##.#..#",
-    "#...#...#..#..#",
-    "#...#...#..#..#",
-    "#.#.###.#.##..#",
-    "#.#.###.#.##..#",
-    "#...K...#.....#",
-    "#.......#.....#",
-    "###.#####.##..#",
-    "###.#####.##..#",
-    "#....K.......##",
+    "#####.###.###.#",
+    "#..K#...#...#.#",
+    "#.#####.#.#.#.#",
+    "#.......#...#.#",
+    "#.#######.###.#",
+    "#...#.........#",
+    "###.#.###.#.###",
+    "#.#.#.......#.#",
+    "#.#.#####.#.#.#",
+    "#...#.....#...#",
+    "#.###.#######.#",
+    "#.#...#..K#...#",
+    "#.#.###.###.###",
+    "#.#.#.....#.#.#",
+    "#.#.#.###.#.#.#",
+    "#...#.#...#.#.#",
+    "#####.#.###.#.#",
+    "#.....#.....#.#",
+    "#.###########.#",
     "#.............#",
-    "#............U.",
-    "#.............#",
+    "#############.#",
+    "#........K#...#",
+    "#.###.#####.###",
+    "#...#.......#.#",
+    "###.#########.#",
+    "#.#..........U.",
+    "#...###########",
     "###############"
 };
 
 const char* floor2[FLOOR2_ROWS] = {
     "###############",
-    "#S....#.......#",
-    "#.....#..###..#",
-    "#.....#.......#",
-    "###.#####.###.#",
-    "#...#.........#",
-    "#...#.####.##.#",
-    "#...#....#....#",
-    "#.#####..#..###",
-    "#......#.#....#",
-    "#.##...#.#.####",
-    "#......#......#",
-    "###.####.######",
-    "#............E#",
+    "#S#.......#...#",
+    "#.###.###.###.#",
+    "#.....#.#...#.#",
+    "#######.###.#.#",
+    "#.........#...#",
+    "#.#.#####.###.#",
+    "#.#.......#...#",
+    "#.#####.###.###",
+    "#...#.......#.#",
+    "#.#.#.#######.#",
+    "#.#.#.#.....#.#",
+    "#.#.#.#.###.#.#",
+    "#.#.....#....E#",
     "###############"
 };
 
@@ -96,6 +97,9 @@ const float MOVE_SPEED = 2.1f;
 const float RUN_SPEED = 3.8f;
 const float PI = 3.14159265358979323846f;
 const float FLOOR2_Y = 3.35f;
+// 2층 마지막 E 타일에 배치되는 구조용 소형 잠수정의 중심 좌표
+const float RESCUE_SUB_X = 27.0f;
+const float RESCUE_SUB_Z = 27.0f;
 
 float playerX = 3.0f, playerZ = 3.0f;
 float playerAngle = 0.0f, cameraPitch = 0.0f;
@@ -110,6 +114,8 @@ bool ignoreNextMouseMove = true;
 bool flashlightOn = false;
 bool portholeInspected = false;
 bool gameWon = false, gameLost = false;
+bool submarineBoarded = false;
+float submarineBoardingStartTime = -1.0f;
 bool stairUnlocked = false;
 bool messageVisible = true;
 char messageText[128] = "Find all 3 treasures in the cargo deck.";
@@ -133,9 +139,9 @@ GLUquadric* quadric = NULL;
 // ============================================================
 // SOR OBJ 모델 배치 설정
 // 좌표는 미로의 월드 좌표가 아니라 row/col 타일 기준으로 지정한다.
-// 현재 기본 배치: 1층 row=9, col=6 타일 중앙
+// 기본 설정에서는 통로에 OBJ 모델을 배치하지 않는다.
 // ============================================================
-const int SOR_MODEL_FLOOR = 1;       // 배치 층: 1 또는 2
+const int SOR_MODEL_FLOOR = 0;       // 0: 배치 안 함, 1 또는 2: 배치할 층
 const int SOR_MODEL_ROW = 9;         // 미로 행(row), 위에서부터 0
 const int SOR_MODEL_COL = 6;         // 미로 열(col), 왼쪽부터 0
 const float SOR_MODEL_SCALE = 0.55f; // 모델 크기
@@ -422,7 +428,21 @@ void setMaterial(float r, float g, float b, float shine = 18.0f)
 {
     GLfloat color[] = { r, g, b, 1.0f };
     GLfloat spec[] = { 0.25f, 0.25f, 0.25f, 1.0f };
+    GLfloat emission[] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, emission);
     glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE, color);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, spec);
+    glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, shine);
+}
+
+// 열대 섬 전용 재질: 주변 바다와 장면 밝기는 바꾸지 않고 녹색만 읽히게 한다.
+void setIslandMaterial(float r, float g, float b, float er, float eg, float eb, float shine = 8.0f)
+{
+    GLfloat color[] = { r, g, b, 1.0f };
+    GLfloat emission[] = { er, eg, eb, 1.0f };
+    GLfloat spec[] = { 0.10f, 0.12f, 0.08f, 1.0f };
+    glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE, color);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, emission);
     glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, spec);
     glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, shine);
 }
@@ -499,133 +519,6 @@ void findStartPosition(int floorNumber, float& x, float& z)
     }
 }
 
-// ------------------------------------------------------------
-// SOR 회전 곡면: 난파선 장식용 기둥과 통
-// ------------------------------------------------------------
-void drawSOR(const float profile[][2], int count,
-    float red, float green, float blue)
-{
-    const int slices = 32;
-    setMaterial(red, green, blue, 28.0f);
-
-    for (int i = 0; i < count - 1; ++i) {
-        glBegin(GL_QUAD_STRIP);
-        for (int j = 0; j <= slices; ++j) {
-            float a = 2.0f * PI * (float)j / (float)slices;
-            float c = cosf(a), s = sinf(a);
-            float r0 = profile[i][0], y0 = profile[i][1];
-            float r1 = profile[i + 1][0], y1 = profile[i + 1][1];
-            glNormal3f(c, 0.0f, s);
-            glVertex3f(r0 * c, y0, r0 * s);
-            glNormal3f(c, 0.0f, s);
-            glVertex3f(r1 * c, y1, r1 * s);
-        }
-        glEnd();
-    }
-}
-
-void drawBarrel()
-{
-    const float p[][2] = {
-        {0.0f,0.0f},{0.34f,0.0f},{0.42f,0.18f},
-        {0.46f,0.55f},{0.42f,0.92f},{0.34f,1.08f},{0.0f,1.08f}
-    };
-    drawSOR(p, 7, 0.30f, 0.15f, 0.075f);
-    for (int i = 0; i < 3; ++i)
-        drawCube(0.0f, 0.22f + i * 0.30f, 0.0f, 0.91f, 0.055f, 0.91f,
-            0.38f, 0.34f, 0.25f);
-}
-
-void drawCrate(float x, float y, float z, float size)
-{
-    drawCube(x, y + size * 0.5f, z, size, size, size,
-        0.28f, 0.17f, 0.09f);
-    drawCube(x, y + size * 0.5f, z - size * 0.505f,
-        size * 0.12f, size * 0.92f, 0.035f, 0.48f, 0.34f, 0.19f);
-    drawCube(x, y + size * 0.5f, z + size * 0.505f,
-        size * 0.12f, size * 0.92f, 0.035f, 0.48f, 0.34f, 0.19f);
-}
-
-// ------------------------------------------------------------
-// 수중 해초: 시간에 따라 줄기 끝이 좌우로 흔들리는 애니메이션
-// ------------------------------------------------------------
-void drawSeaweed(float x, float floorY, float z, float scale, float phase)
-{
-    const float time = getElapsedSeconds();
-    const int blades = 5;
-
-    glPushMatrix();
-    glTranslatef(x, floorY, z);
-    glScalef(scale, scale, scale);
-
-    for (int b = 0; b < blades; ++b) {
-        float angle = (2.0f * PI * (float)b) / (float)blades;
-        float baseX = 0.10f * cosf(angle);
-        float baseZ = 0.10f * sinf(angle);
-        // 현창 중심 높이(바닥에서 약 1.55)까지 해초가 자라도록 높이를 확장한다.
-        // 창문 빛이 해초 줄기와 겹쳐 표면 조명이 눈에 띄게 한다.
-        float height = 1.25f + 0.30f * (float)(b % 3);
-        float width = 0.095f + 0.022f * (float)(b % 2);
-        float sway = 0.16f * sinf(time * 1.15f + phase + b * 0.8f);
-
-        float sideX = -sinf(angle) * width;
-        float sideZ = cosf(angle) * width;
-
-        // 줄기 하나를 여러 구간의 삼각형 띠로 구성해 자연스럽게 휘어지게 한다.
-        glBegin(GL_TRIANGLE_STRIP);
-        for (int j = 0; j <= 8; ++j) {
-            float t = (float)j / 8.0f;
-            float curve = sway * t * t;
-            float centerX = baseX + curve;
-            float centerZ = baseZ + 0.045f * sinf(time * 0.8f + phase + t * 3.0f) * t;
-            float halfWidth = width * (1.0f - 0.82f * t);
-            float green = 0.23f + 0.16f * (1.0f - t) + 0.035f * (float)(b % 2);
-            // 지나치게 어두운 녹색을 피하고 조명을 받는 면의 명암이 드러나게 한다.
-            glColor3f(0.055f, green, 0.14f);
-            glNormal3f(0.0f, 1.0f, 0.0f);
-            glVertex3f(centerX - sideX * (halfWidth / width), height * t, centerZ - sideZ * (halfWidth / width));
-            glVertex3f(centerX + sideX * (halfWidth / width), height * t, centerZ + sideZ * (halfWidth / width));
-        }
-        glEnd();
-    }
-    glPopMatrix();
-}
-
-// ------------------------------------------------------------
-// 부서진 선박 잔해: 바닥에 흩어진 목재와 휘어진 금속 조각
-// ------------------------------------------------------------
-void drawWreckagePlank(float x, float y, float z,
-    float length, float width, float height, float angle, float red, float green, float blue)
-{
-    glPushMatrix();
-    glTranslatef(x, y + height * 0.5f, z);
-    glRotatef(angle, 0.0f, 1.0f, 0.0f);
-    glRotatef(7.0f, 0.0f, 0.0f, 1.0f);
-    drawCube(0.0f, 0.0f, 0.0f, length, height, width, red, green, blue);
-    glPopMatrix();
-}
-
-void drawWreckageCluster(float x, float floorY, float z, float scale)
-{
-    // 서로 다른 방향으로 겹친 파손 목재
-    drawWreckagePlank(x, floorY, z, 0.95f * scale, 0.16f * scale,
-        0.10f * scale, 22.0f, 0.19f, 0.13f, 0.075f);
-    drawWreckagePlank(x + 0.12f * scale, floorY + 0.035f * scale,
-        z + 0.12f * scale, 0.72f * scale, 0.13f * scale,
-        0.085f * scale, -48.0f, 0.24f, 0.17f, 0.095f);
-    drawWreckagePlank(x - 0.10f * scale, floorY + 0.07f * scale,
-        z + 0.02f * scale, 0.48f * scale, 0.12f * scale,
-        0.075f * scale, 76.0f, 0.14f, 0.115f, 0.085f);
-
-    // 부식된 금속 파편
-    glPushMatrix();
-    glTranslatef(x + 0.28f * scale, floorY + 0.10f * scale, z - 0.20f * scale);
-    glRotatef(-24.0f, 0.0f, 1.0f, 0.0f);
-    drawCube(0.0f, 0.0f, 0.0f, 0.42f * scale, 0.055f * scale,
-        0.16f * scale, 0.16f, 0.20f, 0.19f);
-    glPopMatrix();
-}
-
 void drawTreasureChest()
 {
     // 상자 본체
@@ -646,18 +539,6 @@ void drawTreasureChest()
     glRotatef(90.0f, 1, 0, 0);
     setMaterial(1.0f, 0.72f, 0.12f, 75.0f);
     glutSolidTorus(0.045, 0.18, 12, 24);
-    glPopMatrix();
-}
-
-void drawPillar(float x, float y, float z)
-{
-    const float p[][2] = {
-        {0.0f,0.0f},{0.34f,0.0f},{0.34f,0.18f},
-        {0.23f,0.32f},{0.23f,2.2f},{0.38f,2.35f},{0.0f,2.35f}
-    };
-    glPushMatrix();
-    glTranslatef(x, y, z);
-    drawSOR(p, 7, 0.22f, 0.25f, 0.25f);
     glPopMatrix();
 }
 
@@ -1221,74 +1102,11 @@ void drawCeilingLamp(float x, float y, float z)
 }
 
 // ------------------------------------------------------------
-// 맵 오브젝트 배치
-// ------------------------------------------------------------
-void drawMapObjects(float floorY)
-{
-    int rows = getRows(), cols = getCols();
-    const char* const* unused = NULL;
-    (void)unused;
-
-    for (int row = 0; row < rows; ++row) {
-        for (int col = 0; col < cols; ++col) {
-            char tile = getMazeRow(row)[col];
-            float x = col * CELL + CELL * 0.5f;
-            float z = row * CELL + CELL * 0.5f;
-
-            if (currentFloor == 1) {
-                if (tile == 'K' && treasureCount < TOTAL_TREASURES) {
-                    // 이미 획득한 보물은 treasureCollected 배열에서 별도 처리
-                    // 아래 drawMaze()에서 실제 획득 여부를 확인한다.
-                }
-                if ((row == 2 && col == 2) || (row == 8 && col == 2)) {
-                    glPushMatrix();
-                    glTranslatef(x, floorY, z);
-                    drawBarrel();
-                    glPopMatrix();
-                }
-                if ((row == 5 && col == 2) || (row == 9 && col == 10)) {
-                    drawCrate(x, floorY, z, 0.9f);
-                }
-                if ((row == 4 && col == 1) || (row == 10 && col == 7)) {
-                    drawPillar(x, floorY, z);
-                }
-            }
-            else {
-                if ((row == 2 && col == 1) || (row == 4 && col == 4))
-                    drawCrate(x, floorY, z, 0.85f);
-            }
-        }
-    }
-
-    // 장식물은 벽과 통로 가장자리에 배치해 미로의 이동 경로를 최대한 비워 둔다.
-    if (currentFloor == 1) {
-        // 해초를 현창에서 들어오는 실제 광선의 진행 구간에 배치한다.
-        // 현창의 z 좌표는 3, 15, 27 부근이며, 해초는 벽에서 안쪽으로
-        // 약 0.7 CELL 떨어진 곳에 두어 포인트 라이트의 영향을 받게 한다.
-        drawSeaweed(CELL * 1.35f, floorY, CELL * 7.45f, 1.20f, 0.4f);
-        drawSeaweed(CELL * 13.35f, floorY, CELL * 7.45f, 1.25f, 1.8f);
-        drawSeaweed(CELL * 1.35f, floorY, CELL * 13.45f, 1.15f, 2.7f);
-        drawSeaweed(CELL * 13.35f, floorY, CELL * 1.45f, 1.20f, 3.9f);
-
-        drawWreckageCluster(CELL * 1.45f, floorY, CELL * 7.65f, 1.0f);
-        drawWreckageCluster(CELL * 13.35f, floorY, CELL * 8.45f, 0.85f);
-        drawWreckageCluster(CELL * 3.55f, floorY, CELL * 13.45f, 0.9f);
-    }
-    else {
-        drawSeaweed(CELL * 1.25f, floorY, CELL * 3.2f, 0.8f, 1.1f);
-        drawWreckageCluster(CELL * 4.8f, floorY, CELL * 4.9f, 0.65f);
-    }
-
-    drawCeilingLamp(CELL * 2.5f, floorY + 2.45f, CELL * 5.0f);
-    drawCeilingLamp(CELL * 9.5f, floorY + 2.45f, CELL * 8.0f);
-}
-
-// ------------------------------------------------------------
 // 보물 상태 및 미로 렌더링
 // ------------------------------------------------------------
 bool treasureCollected[3] = { false, false, false };
-const int treasureRow[3] = { 5, 21, 25 };
-const int treasureCol[3] = { 5, 4, 5 };
+const int treasureRow[3] = { 3, 13, 23 };
+const int treasureCol[3] = { 3, 9, 9 };
 
 const int TREASURE_PARTICLE_COUNT = 72;
 struct TreasureParticle {
@@ -1397,6 +1215,429 @@ bool isTreasureAt(int row, int col, int& index)
     return false;
 }
 
+// ------------------------------------------------------------
+// 2층 최종 탈출 장치: 구조용 소형 잠수정
+// 2층의 E 타일에 배치하고, 가까이에서 E 키를 누르면 탑승한다.
+// ------------------------------------------------------------
+void drawRescueSubmarine(float x, float floorY, float z, bool airborne = false)
+{
+    const float t = getElapsedSeconds();
+    const float beaconPulse = 0.72f + 0.28f * sinf(t * 3.2f);
+    // 탑승 후 상승 단계에서는 추진기가 더 빠르게 회전한다.
+    const float propellerAngle = t * (airborne ? 1250.0f : 520.0f);
+
+    glPushMatrix();
+    glTranslatef(x + CELL * 0.5f, floorY + 0.58f, z + CELL * 0.5f);
+
+    // 주 선체
+    glPushMatrix();
+    glScalef(0.72f, 0.43f, 0.88f);
+    setMaterial(0.20f, 0.31f, 0.34f, 52.0f);
+    glutSolidSphere(1.0, 28, 20);
+    glPopMatrix();
+
+    // 앞쪽 둥근 노즈
+    glPushMatrix();
+    glTranslatef(0.0f, 0.015f, -0.68f);
+    glScalef(0.48f, 0.34f, 0.34f);
+    setMaterial(0.29f, 0.43f, 0.45f, 45.0f);
+    glutSolidSphere(1.0, 24, 18);
+    glPopMatrix();
+
+    // 조종석 유리 돔과 테두리
+    glPushMatrix();
+    glTranslatef(0.0f, 0.34f, -0.22f);
+    glScalef(0.34f, 0.24f, 0.39f);
+    setMaterial(0.22f, 0.72f, 0.78f, 90.0f);
+    glutSolidSphere(1.0, 24, 18);
+    glPopMatrix();
+    glPushMatrix();
+    glTranslatef(0.0f, 0.32f, -0.22f);
+    glScalef(0.37f, 0.265f, 0.42f);
+    setMaterial(0.055f, 0.10f, 0.12f, 70.0f);
+    glutWireSphere(1.0, 18, 12);
+    glPopMatrix();
+
+    // 좌우 안정 날개와 뒤쪽 수직 핀
+    drawCube(-0.67f, -0.02f, 0.43f, 0.42f, 0.075f, 0.48f,
+        0.15f, 0.25f, 0.28f);
+    drawCube(0.67f, -0.02f, 0.43f, 0.42f, 0.075f, 0.48f,
+        0.15f, 0.25f, 0.28f);
+    drawCube(0.0f, 0.40f, 0.48f, 0.10f, 0.40f, 0.42f,
+        0.17f, 0.28f, 0.31f);
+
+    // 선체 양쪽 관측창
+    for (int side = -1; side <= 1; side += 2) {
+        for (int i = 0; i < 2; ++i) {
+            glPushMatrix();
+            glTranslatef(side * 0.705f, 0.10f, -0.10f + i * 0.43f);
+            glScalef(0.045f, 0.105f, 0.105f);
+            setMaterial(0.20f, 0.78f, 0.86f, 85.0f);
+            glutSolidSphere(1.0, 14, 10);
+            glPopMatrix();
+        }
+    }
+
+    // 전면 탐조등 2개
+    for (int side = -1; side <= 1; side += 2) {
+        glPushMatrix();
+        glTranslatef(side * 0.27f, -0.12f, -0.91f);
+        glScalef(0.095f, 0.075f, 0.055f);
+        setMaterial(0.55f, 0.92f, 1.0f, 95.0f);
+        glutSolidSphere(1.0, 14, 10);
+        glPopMatrix();
+    }
+
+    // 후면 추진기 링과 회전 프로펠러
+    glPushMatrix();
+    glTranslatef(0.0f, 0.0f, 0.88f);
+    glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
+    setMaterial(0.12f, 0.20f, 0.23f, 65.0f);
+    glutSolidTorus(0.045, 0.19, 10, 20);
+    glPopMatrix();
+    glPushMatrix();
+    glTranslatef(0.0f, 0.0f, 0.91f);
+    glRotatef(propellerAngle, 0.0f, 0.0f, 1.0f);
+    setMaterial(0.48f, 0.61f, 0.63f, 55.0f);
+    for (int blade = 0; blade < 3; ++blade) {
+        glPushMatrix();
+        glRotatef(blade * 120.0f, 0.0f, 0.0f, 1.0f);
+        drawCube(0.0f, 0.16f, 0.0f, 0.075f, 0.34f, 0.045f,
+            0.48f, 0.61f, 0.63f);
+        glPopMatrix();
+    }
+    glPopMatrix();
+
+    // 점멸하는 구조 신호등
+    glPushMatrix();
+    glTranslatef(-0.48f, 0.39f, 0.32f);
+    glScalef(0.075f, 0.075f, 0.075f);
+    setMaterial(0.95f, 0.12f * beaconPulse, 0.08f, 100.0f);
+    glutSolidSphere(1.0, 12, 10);
+    glPopMatrix();
+    glPushMatrix();
+    glTranslatef(0.48f, 0.39f, 0.32f);
+    glScalef(0.075f, 0.075f, 0.075f);
+    setMaterial(0.08f, 0.75f * beaconPulse, 0.95f, 100.0f);
+    glutSolidSphere(1.0, 12, 10);
+    glPopMatrix();
+
+    // 바닥 받침대는 정박 중에만 표시한다.
+    if (!airborne) {
+        drawCube(0.0f, -0.48f, 0.05f, 1.38f, 0.10f, 1.42f,
+            0.09f, 0.15f, 0.17f);
+    }
+    glPopMatrix();
+}
+
+// 잠수정 후방 추진기에서 발생해 위로 떠오르는 기포 효과
+void drawSubmarineBubbles(float centerX, float centerY, float centerZ)
+{
+    const float t = getElapsedSeconds();
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    for (int i = 0; i < 22; ++i) {
+        const float phase = fmodf(t * (0.72f + 0.035f * (i % 6)) + i * 0.37f, 2.8f);
+        const float spread = sinf(t * 2.1f + i * 1.7f) * (0.12f + phase * 0.10f);
+        const float bx = centerX + spread + ((i % 3) - 1) * 0.10f;
+        const float by = centerY - 0.05f + phase * 0.62f;
+        const float bz = centerZ + 1.05f + phase * 0.34f;
+        const float radius = 0.035f + (i % 4) * 0.012f;
+        const float alpha = 0.30f + 0.18f * (1.0f - phase / 2.8f);
+        glColor4f(0.55f, 0.88f, 1.0f, alpha);
+        glPushMatrix();
+        glTranslatef(bx, by, bz);
+        glutSolidSphere(radius, 9, 7);
+        glPopMatrix();
+    }
+    glDisable(GL_BLEND);
+    glEnable(GL_LIGHTING);
+}
+
+// 상승 연출용: 수면의 푸른 빛, 잔물결, 아래로 비치는 빛줄기를 표현한다.
+// 수면은 잠수정 위쪽에 배치하고 반투명하게 그려 미로와 잠수정이 함께 보이게 한다.
+void drawOceanSurface(float centerX, float surfaceY, float centerZ, float halfSize, float progress)
+{
+    const float t = getElapsedSeconds();
+    const float alpha = 0.16f + 0.10f * progress;
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+
+    // 넓은 청록색 수면 면
+    glColor4f(0.10f, 0.48f, 0.60f, alpha);
+    glBegin(GL_QUADS);
+    glVertex3f(centerX - halfSize, surfaceY, centerZ - halfSize);
+    glVertex3f(centerX + halfSize, surfaceY, centerZ - halfSize);
+    glVertex3f(centerX + halfSize, surfaceY, centerZ + halfSize);
+    glVertex3f(centerX - halfSize, surfaceY, centerZ + halfSize);
+    glEnd();
+
+    // 수면의 잔물결을 표현하는 얇은 청록색 선
+    glLineWidth(1.4f);
+    for (int i = -7; i <= 7; ++i) {
+        float z = centerZ + i * 1.55f;
+        glColor4f(0.48f, 0.88f, 0.96f, 0.12f + 0.08f * (0.5f + 0.5f * sinf(t * 2.0f + i)));
+        glBegin(GL_LINE_STRIP);
+        for (int j = 0; j <= 24; ++j) {
+            float x = centerX - halfSize + (2.0f * halfSize * j / 24.0f);
+            float wave = 0.10f * sinf(x * 0.55f + t * 1.8f + i) +
+                0.045f * sinf(x * 1.1f - t * 1.3f);
+            glVertex3f(x, surfaceY + wave, z + 0.12f * sinf(x * 0.35f + t + i));
+        }
+        glEnd();
+    }
+
+    // 수면에서 아래로 내려오는 넓고 희미한 빛기둥
+    glBegin(GL_TRIANGLES);
+    for (int i = 0; i < 6; ++i) {
+        float x = centerX - 8.0f + i * 3.2f + 0.45f * sinf(t * 0.35f + i);
+        float z = centerZ - 7.0f + (i % 3) * 5.0f;
+        float w = 0.55f + 0.18f * sinf(t + i);
+        glColor4f(0.42f, 0.78f, 0.92f, 0.045f);
+        glVertex3f(x - w, surfaceY - 0.15f, z);
+        glVertex3f(x + w, surfaceY - 0.15f, z);
+        glColor4f(0.42f, 0.78f, 0.92f, 0.0f);
+        glVertex3f(x + 1.8f, surfaceY - 8.0f, z + 1.8f);
+    }
+    glEnd();
+
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glEnable(GL_LIGHTING);
+}
+
+// 수면을 통과한 뒤 보이는 밝은 바깥 하늘의 햇빛
+void drawOpenSkySun(float x, float y, float z, float intensity)
+{
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    // 햇빛 주변의 부드러운 후광
+    glColor4f(1.0f, 0.91f, 0.66f, 0.10f * intensity);
+    glPushMatrix();
+    glTranslatef(x, y, z);
+    glutSolidSphere(3.8f, 24, 16);
+    glPopMatrix();
+
+    // 밝은 태양 원반
+    glColor4f(1.0f, 0.96f, 0.80f, 0.92f * intensity);
+    glPushMatrix();
+    glTranslatef(x, y, z - 0.08f);
+    glutSolidSphere(1.45f, 24, 16);
+    glPopMatrix();
+
+    glDisable(GL_BLEND);
+    glEnable(GL_LIGHTING);
+}
+
+
+// 열대섬의 야자수: 휘어진 줄기와 여러 방향으로 뻗은 잎을 저폴리 형태로 표현한다.
+void drawTropicalPalm(float x, float baseY, float z, float scale, float lean)
+{
+    glPushMatrix();
+    glTranslatef(x, baseY, z);
+    glScalef(scale, scale, scale);
+
+    // 야자수 줄기(약간 기울어진 갈색 줄기)
+    glPushMatrix();
+    glTranslatef(lean * 0.42f, 1.15f, 0.0f);
+    glRotatef(-lean * 13.0f, 0.0f, 0.0f, 1.0f);
+    glScalef(0.19f, 1.48f, 0.19f);
+    setMaterial(0.58f, 0.34f, 0.13f, 5.0f);
+    glutSolidSphere(1.0f, 10, 8);
+    glPopMatrix();
+
+    // 꼭대기 잎자루와 8개의 길쭉한 야자잎
+    const float crownX = lean * 0.82f;
+    const float crownY = 2.35f;
+    for (int i = 0; i < 10; ++i) {
+        const float a = (2.0f * PI * i) / 10.0f;
+        const float dx = cosf(a);
+        const float dz = sinf(a);
+        glPushMatrix();
+        glTranslatef(crownX + dx * 0.70f, crownY - 0.08f, dz * 0.70f);
+        glRotatef(-a * 180.0f / PI, 0.0f, 1.0f, 0.0f);
+        glRotatef(-24.0f, 0.0f, 0.0f, 1.0f);
+        glScalef(1.42f, 0.13f, 0.30f);
+        if (i % 3 == 0) setIslandMaterial(0.12f, 0.48f, 0.10f, 0.035f, 0.15f, 0.025f, 8.0f);
+        else if (i % 3 == 1) setIslandMaterial(0.18f, 0.58f, 0.12f, 0.045f, 0.18f, 0.030f, 8.0f);
+        else setIslandMaterial(0.08f, 0.38f, 0.08f, 0.025f, 0.11f, 0.020f, 8.0f);
+        glutSolidSphere(1.0f, 12, 8);
+        glPopMatrix();
+    }
+    // 야자 열매
+    glPushMatrix();
+    glTranslatef(crownX, crownY - 0.03f, 0.0f);
+    setMaterial(0.48f, 0.29f, 0.10f, 4.0f);
+    glutSolidSphere(0.20f, 10, 8);
+    glPopMatrix();
+    glPopMatrix();
+}
+
+// 수면 위 탈출 장면: 여러 열대섬과 야자수, 햇빛이 있는 밝은 바다를 표현한다.
+void drawOpenOceanIslandScene(float cx, float surfaceY, float cz, float intensity)
+{
+    const float t = getElapsedSeconds();
+    if (intensity < 0.01f) return;
+
+    glDisable(GL_FOG);
+    glEnable(GL_DEPTH_TEST);
+
+    // 바다 표면의 넓은 청록색 바탕
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_TRUE);
+    glColor4f(0.055f, 0.52f, 0.68f, 0.99f * intensity);
+    glBegin(GL_QUADS);
+    glVertex3f(cx - 220.0f, surfaceY - 0.12f, cz - 220.0f);
+    glVertex3f(cx + 220.0f, surfaceY - 0.12f, cz - 220.0f);
+    glVertex3f(cx + 220.0f, surfaceY - 0.12f, cz + 220.0f);
+    glVertex3f(cx - 220.0f, surfaceY - 0.12f, cz + 220.0f);
+    glEnd();
+
+    // 햇빛을 반사하는 잔물결
+    glLineWidth(1.4f);
+    for (int row = -16; row <= 16; ++row) {
+        const float z = cz - 42.0f + row * 2.65f;
+        const float shimmer = 0.5f + 0.5f * sinf(t * 1.7f + row * 0.7f);
+        glColor4f(0.65f, 0.91f, 1.0f, (0.18f + 0.20f * shimmer) * intensity);
+        glBegin(GL_LINE_STRIP);
+        for (int j = 0; j <= 44; ++j) {
+            const float x = cx - 58.0f + j * (116.0f / 44.0f);
+            const float wave = 0.045f * sinf(x * 0.42f + t * 1.8f + row);
+            glVertex3f(x, surfaceY + wave, z + 0.20f * sinf(x * 0.19f + t + row));
+        }
+        glEnd();
+    }
+    glDisable(GL_BLEND);
+    glEnable(GL_LIGHTING);
+
+    // 섬 하나와 그 위의 야자수들을 함께 배치한다.
+    auto tropicalIsland = [&](float x, float z, float sx, float sy, float sz, int palms) {
+        // 모래 해안 띠
+        glPushMatrix();
+        glTranslatef(x, surfaceY + 0.10f, z);
+        glScalef(sx * 1.10f, 0.20f, sz * 1.10f);
+        setIslandMaterial(0.62f, 0.52f, 0.30f, 0.035f, 0.028f, 0.010f, 7.0f);
+        glutSolidSphere(1.0f, 24, 12);
+        glPopMatrix();
+
+        // 중앙의 초록 언덕
+        glPushMatrix();
+        glTranslatef(x, surfaceY + sy * 0.30f, z);
+        glScalef(sx, sy, sz);
+        setIslandMaterial(0.16f, 0.48f, 0.12f, 0.045f, 0.13f, 0.025f, 10.0f);
+        glutSolidSphere(1.0f, 24, 14);
+        glPopMatrix();
+
+        // 야자수를 섬 위에 서로 다른 높이와 기울기로 배치
+        for (int k = 0; k < palms; ++k) {
+            const float offsetX = (k - (palms - 1) * 0.5f) * sx * 0.30f;
+            const float offsetZ = ((k % 2) ? 0.24f : -0.22f) * sz;
+            const float palmScale = 1.05f + 0.12f * (k % 3);
+            drawTropicalPalm(x + offsetX, surfaceY + sy * 0.72f,
+                z + offsetZ, palmScale, (k % 2) ? 0.55f : -0.45f);
+        }
+        };
+
+    // 전경·중경·원경에 섬을 분산시켜 열대 군도처럼 보이게 한다.
+    tropicalIsland(cx + 25.0f, cz - 43.0f, 8.5f, 4.8f, 5.8f, 5);
+    tropicalIsland(cx - 31.0f, cz - 52.0f, 7.0f, 4.0f, 5.0f, 4);
+    tropicalIsland(cx + 43.0f, cz + 8.0f, 5.8f, 3.3f, 4.2f, 3);
+    tropicalIsland(cx - 48.0f, cz + 18.0f, 6.5f, 3.8f, 4.6f, 4);
+    tropicalIsland(cx + 5.0f, cz + 58.0f, 5.0f, 3.0f, 3.8f, 3);
+    tropicalIsland(cx - 8.0f, cz - 82.0f, 4.2f, 2.6f, 3.2f, 3);
+    tropicalIsland(cx + 68.0f, cz - 66.0f, 4.8f, 2.8f, 3.6f, 3);
+
+    // 햇빛 원반과 따뜻한 후광
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(1.0f, 0.88f, 0.52f, 0.16f * intensity);
+    glPushMatrix();
+    glTranslatef(cx + 14.0f, surfaceY + 27.0f, cz - 34.0f);
+    glutSolidSphere(8.5f, 32, 20);
+    glPopMatrix();
+    glColor4f(1.0f, 0.97f, 0.82f, 0.98f * intensity);
+    glPushMatrix();
+    glTranslatef(cx + 14.0f, surfaceY + 27.0f, cz - 34.0f);
+    glutSolidSphere(2.2f, 28, 18);
+    glPopMatrix();
+
+    // 밝은 흰 구름
+    for (int c = 0; c < 5; ++c) {
+        glColor4f(0.96f, 0.99f, 1.0f, 0.72f * intensity);
+        glPushMatrix();
+        glTranslatef(cx - 27.0f + c * 7.0f, surfaceY + 30.0f + (c % 2) * 1.7f,
+            cz - 40.0f - (c % 3) * 2.0f);
+        glScalef(3.8f, 0.85f, 1.7f);
+        glutSolidSphere(1.0f, 18, 12);
+        glPopMatrix();
+    }
+    glDisable(GL_BLEND);
+    glEnable(GL_LIGHTING);
+}
+
+// 잠수정이 수면을 뚫고 나올 때 퍼지는 원형 물보라
+void drawSurfaceSplash(float x, float surfaceY, float z, float progress)
+{
+    if (progress < 0.0f || progress > 1.0f) return;
+    const float pulse = 0.5f + 0.5f * sinf(getElapsedSeconds() * 8.0f);
+    const float radius = 0.8f + progress * 4.2f + pulse * 0.22f;
+
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glColor4f(0.62f, 0.91f, 1.0f, 0.48f * (1.0f - progress * 0.45f));
+    glLineWidth(3.0f);
+    for (int ring = 0; ring < 3; ++ring) {
+        glBegin(GL_LINE_LOOP);
+        const float r = radius + ring * 0.42f;
+        for (int i = 0; i < 64; ++i) {
+            const float a = (float)i * 6.2831853f / 64.0f;
+            const float wobble = 1.0f + 0.035f * sinf(a * 7.0f + getElapsedSeconds() * 4.0f);
+            glVertex3f(x + cosf(a) * r * wobble, surfaceY + 0.04f * ring,
+                z + sinf(a) * r * wobble);
+        }
+        glEnd();
+    }
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glEnable(GL_LIGHTING);
+}
+
+// 상승 연출용: 천장과 보를 제외해 미로 전체를 위에서 확인할 수 있게 그린다.
+// 바닥 타일과 벽은 그대로 유지하므로 미로의 통로 구조가 보인다.
+void drawMazeOverhead()
+{
+    const float floorY = getFloorY();
+    const int rows = getRows(), cols = getCols();
+
+    for (int row = 0; row < rows; ++row) {
+        for (int col = 0; col < cols; ++col) {
+            const float x = col * CELL;
+            const float z = row * CELL;
+            const char tile = getMazeRow(row)[col];
+            drawFloorTile(x, z, row, col, floorY);
+            if (tile == '#') {
+                const bool outerWall = (row == 0 || row == rows - 1 ||
+                    col == 0 || col == cols - 1);
+                int portholeSide = -1;
+                if (getPortholeSide(row, col, portholeSide))
+                    drawWallWithPorthole(x, z, floorY, portholeSide, outerWall);
+                else
+                    drawWall(x, z, floorY, outerWall);
+            }
+        }
+    }
+}
+
 void drawMaze()
 {
     float floorY = getFloorY();
@@ -1434,20 +1675,18 @@ void drawMaze()
                 }
             }
             else if (tile == 'E') {
-                // 2층 탈출구
-                drawCube(x + CELL * 0.5f, floorY + 1.0f, z + 0.15f,
-                    1.5f, 2.0f, 0.18f, 0.05f, 0.55f, 0.75f);
-                drawCube(x + CELL * 0.5f, floorY + 1.0f, z + 0.02f,
-                    1.0f, 1.7f, 0.05f, 0.02f, 0.15f, 0.22f);
+                // 탑승 전에는 외부 잠수정을 보여주고, 탑승 후에는
+                // 외부 선체가 카메라를 가리지 않도록 조종석 내부 시점으로 전환한다.
+                if (!submarineBoarded)
+                    drawRescueSubmarine(x, floorY, z);
             }
         }
     }
 
-    // 현창 광선을 해초/잔해보다 먼저 그린다.
-    // 이후 불투명 물체가 깊이 버퍼에 기록되면서 광선을 가려 통과 현상을 방지한다.
     drawPortholes(floorY);
     drawWaterCaustics(floorY);
-    drawMapObjects(floorY);
+    drawCeilingLamp(CELL * 2.5f, floorY + 2.45f, CELL * 5.0f);
+    drawCeilingLamp(CELL * 9.5f, floorY + 2.45f, CELL * 8.0f);
     drawSORModel(floorY); // 사용자가 추가한 SOR OBJ 모델
     drawCeilingAndBeams(floorY);
 }
@@ -1533,7 +1772,7 @@ float getStairGroundHeight(float x, float z)
     return height;
 }
 
-bool hitsDecorativeObject(float x, float z)
+bool hitsMapObject(float x, float z)
 {
     // SOR OBJ 모델과의 원형 근사 충돌
     if (sorModelLoaded && currentFloor == SOR_MODEL_FLOOR) {
@@ -1552,28 +1791,11 @@ bool hitsDecorativeObject(float x, float z)
                 if (circleHits(x, z, tx, tz, 0.34f)) return true;
             }
         }
-        // 통
-        if (circleHits(x, z, 2.5f * CELL, 2.5f * CELL, 0.42f)) return true;
-        if (circleHits(x, z, 2.5f * CELL, 8.5f * CELL, 0.42f)) return true;
-        // 나무 상자
-        if (circleHits(x, z, 2.5f * CELL, 5.5f * CELL, 0.48f)) return true;
-        if (circleHits(x, z, 10.5f * CELL, 9.5f * CELL, 0.48f)) return true;
-        // 기둥
-        if (circleHits(x, z, 1.5f * CELL, 4.5f * CELL, 0.38f)) return true;
-        if (circleHits(x, z, 7.5f * CELL, 10.5f * CELL, 0.38f)) return true;
-        // 해초
-        if (circleHits(x, z, 1.35f * CELL, 5.45f * CELL, 0.38f)) return true;
-        if (circleHits(x, z, 13.35f * CELL, 3.45f * CELL, 0.42f)) return true;
-        if (circleHits(x, z, 1.35f * CELL, 11.45f * CELL, 0.36f)) return true;
-        if (circleHits(x, z, 13.35f * CELL, 10.45f * CELL, 0.40f)) return true;
-        // 잔해
-        if (circleHits(x, z, 1.45f * CELL, 7.65f * CELL, 0.58f)) return true;
-        if (circleHits(x, z, 13.35f * CELL, 8.45f * CELL, 0.52f)) return true;
-        if (circleHits(x, z, 3.55f * CELL, 13.45f * CELL, 0.54f)) return true;
     }
-    else {
-        if (circleHits(x, z, 1.5f * CELL, 2.5f * CELL, 0.38f)) return true;
-        if (circleHits(x, z, 4.8f, 4.9f, 0.42f)) return true;
+    else if (currentFloor == 2) {
+        // 잠수정 선체에 파고들지 않도록 충돌 처리 (정면 접근 공간은 확보)
+        if (circleHits(x, z, RESCUE_SUB_X, RESCUE_SUB_Z, 0.72f))
+            return true;
     }
     return false;
 }
@@ -1611,8 +1833,7 @@ bool canPlayerOccupy(float x, float z)
         z + PLAYER_RADIUS >= rows * CELL)
         return false;
 
-    // 통, 상자, 기둥, 해초, 잔해와의 원형 근사 충돌
-    if (hitsDecorativeObject(x, z)) return false;
+    if (hitsMapObject(x, z)) return false;
 
     int minCol = (int)floor((x - PLAYER_RADIUS) / CELL);
     int maxCol = (int)floor((x + PLAYER_RADIUS) / CELL);
@@ -1660,7 +1881,9 @@ void collectTreasureIfNear()
         if (treasureCollected[i]) continue;
         float tx = treasureCol[i] * CELL + CELL * 0.5f;
         float tz = treasureRow[i] * CELL + CELL * 0.5f;
-        if (distance2D(playerX, playerZ, tx, tz) < 1.05f) {
+        if (static_cast<int>(playerZ / CELL) == treasureRow[i] &&
+            static_cast<int>(playerX / CELL) == treasureCol[i] &&
+            distance2D(playerX, playerZ, tx, tz) < 1.05f) {
             treasureCollected[i] = true;
             ++treasureCount;
             spawnTreasureBurst(tx, getFloorY(), tz);
@@ -1700,7 +1923,7 @@ void enterSecondFloor()
 
 void interact()
 {
-    if (gameWon || gameLost) return;
+    if (gameWon || gameLost || submarineBoarded) return;
 
     if (currentFloor == 1) {
         // 현창 근처에서는 조사 메시지를 표시
@@ -1731,7 +1954,18 @@ void interact()
         }
     }
     else {
-        setMessage("Keep moving! Reach the exit before the pursuer catches you.");
+        const float subDistance = distance2D(
+            playerX, playerZ, RESCUE_SUB_X, RESCUE_SUB_Z);
+        if (subDistance < 1.75f) {
+            // E를 누르면 즉시 결과 화면으로 끝내지 않고 잠수정 내부 시점으로 전환한다.
+            submarineBoarded = true;
+            submarineBoardingStartTime = getElapsedSeconds();
+            keyW = keyA = keyS = keyD = false;
+            setMessage("BOARDING RESCUE SUBMARINE...");
+        }
+        else {
+            setMessage("Keep moving! Find the rescue submarine and press E to board.");
+        }
     }
 }
 
@@ -1915,14 +2149,8 @@ void updateNPC(float dt)
 
 void checkExit()
 {
-    if (currentFloor != 2) return;
-    int row = (int)(playerZ / CELL);
-    int col = (int)(playerX / CELL);
-    if (row >= 0 && row < FLOOR2_ROWS && col >= 0 && col < FLOOR2_COLS &&
-        floor2[row][col] == 'E') {
-        gameWon = true;
-        setMessage("YOU ESCAPED THE SUNKEN SHIP!");
-    }
+    // E 타일에 도착하는 것만으로는 클리어되지 않는다.
+    // 잠수정 가까이에서 E 키를 눌러 탑승해야 탈출 성공 처리한다.
 }
 
 // ------------------------------------------------------------
@@ -1984,7 +2212,7 @@ void drawHUD()
 
     glColor3f(0.72f, 0.93f, 1.0f);
     drawText(22.0f, (float)(windowHeight - 30),
-        "TITANIC : LOST SHIP  |  Mouse: Look  WASD: Move  SHIFT: Run  F: Flashlight  SPACE: Jump  E: Interact  P: Next Stage (Admin)  R: Restart");
+        "TITANIC : LOST SHIP  |  Mouse: Look  WASD: Move  SHIFT: Run  F: Flashlight  SPACE: Jump  E: Interact  T: Teleport  P: Next Stage (Admin)  R: Restart");
 
     if (currentFloor == 1)
         sprintf_s(line, "DECK 1 - TREASURE HUNT     TREASURE: %d / %d     FLASHLIGHT: %s",
@@ -1998,17 +2226,55 @@ void drawHUD()
     glColor3f(0.25f, 0.85f, 1.0f);
     drawText(22.0f, (float)(windowHeight - 58), line);
 
+    if (submarineBoarded && !gameWon) {
+        const float boardingElapsed = getElapsedSeconds() - submarineBoardingStartTime;
+        glColor3f(0.55f, 0.95f, 1.0f);
+        if (boardingElapsed < 1.8f) {
+            drawText(windowWidth * 0.39f, windowHeight * 0.18f,
+                "ENTERING RESCUE SUBMARINE...");
+        }
+        else if (boardingElapsed < 9.2f) {
+            drawText(windowWidth * 0.40f, windowHeight * 0.18f,
+                "RISING TOWARD THE OCEAN SURFACE...");
+        }
+    }
+
+    if (currentFloor == 2 && !gameWon && !gameLost && !submarineBoarded &&
+        distance2D(playerX, playerZ, RESCUE_SUB_X, RESCUE_SUB_Z) < 3.0f) {
+        glColor3f(0.55f, 0.95f, 1.0f);
+        drawText(22.0f, (float)(windowHeight - 86),
+            "RESCUE SUBMARINE AHEAD - PRESS E TO BOARD");
+    }
+
     if (messageVisible) {
         glColor3f(1.0f, 0.78f, 0.32f);
         drawText(22.0f, 28.0f, messageText);
+    }
+
+    if (submarineBoarded && getElapsedSeconds() - submarineBoardingStartTime < 1.8f) {
+        // 조종석 내부 1인칭 구간에만 유리창 HUD를 표시한다.
+        glColor3f(0.12f, 0.48f, 0.58f);
+        glBegin(GL_LINE_LOOP);
+        glVertex2f(windowWidth * 0.12f, windowHeight * 0.08f);
+        glVertex2f(windowWidth * 0.88f, windowHeight * 0.08f);
+        glVertex2f(windowWidth * 0.94f, windowHeight * 0.92f);
+        glVertex2f(windowWidth * 0.06f, windowHeight * 0.92f);
+        glEnd();
+        glColor3f(0.65f, 0.92f, 1.0f);
+        drawText(windowWidth * 0.39f, 48.0f, "RESCUE SUBMARINE - SYSTEMS ONLINE");
     }
 
     if (gameWon || gameLost) {
         glColor3f(gameWon ? 0.25f : 1.0f, gameWon ? 1.0f : 0.15f, 0.25f);
         drawText(windowWidth * 0.34f, windowHeight * 0.52f,
             gameWon ? "YOU ESCAPED THE SUNKEN SHIP!" : "YOU WERE CAUGHT!");
+        if (gameWon) {
+            glColor3f(0.55f, 0.95f, 1.0f);
+            drawText(windowWidth * 0.31f, windowHeight * 0.47f,
+                "RESCUE SUBMARINE BOARDING COMPLETE");
+        }
         glColor3f(1, 1, 1);
-        drawText(windowWidth * 0.40f, windowHeight * 0.47f,
+        drawText(windowWidth * 0.40f, windowHeight * 0.42f,
             "Press R to restart");
     }
 
@@ -2022,10 +2288,15 @@ void drawHUD()
 
 void drawMiniMap()
 {
-    const float tile = currentFloor == 1 ? 9.0f : 15.0f;
-    int rows = getRows(), cols = getCols();
-    float mapX = 18.0f;
-    float mapY = windowHeight - 22.0f - rows * tile;
+    const int rows = getRows(), cols = getCols();
+    const float right = windowWidth - 18.0f;
+    const float mapY = 32.0f;
+    const float preferredTile = currentFloor == 1 ? 9.0f : 15.0f;
+    // 상단 HUD와 지도 아래 설명에 필요한 공간을 확보한다.
+    const float tile = fminf(preferredTile,
+        fminf((right - 12.0f) / cols, (windowHeight - 80.0f - mapY) / rows));
+    if (tile < 1.0f) return;
+    const float mapX = right - cols * tile;
 
     glDisable(GL_LIGHTING);
     glDisable(GL_DEPTH_TEST);
@@ -2088,10 +2359,12 @@ void drawMiniMap()
     }
 
     glColor3f(0.7f, 0.9f, 1.0f);
-    glRasterPos2f(mapX, mapY - 17);
     const char* label = currentFloor == 1
         ? "DECK 1 MAP (cyan: you, magenta: stairs)"
         : "DECK 2 MAP (red: pursuer)";
+    const int labelWidth = glutBitmapLength(GLUT_BITMAP_HELVETICA_12,
+        reinterpret_cast<const unsigned char*>(label));
+    glRasterPos2f(fmaxf(0.0f, right - labelWidth), mapY - 19.0f);
     for (const char* p = label; *p; ++p)
         glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, *p);
 
@@ -2181,7 +2454,28 @@ void setupLighting()
 
 void display()
 {
+    const float displayElapsed = submarineBoarded
+        ? getElapsedSeconds() - submarineBoardingStartTime : 0.0f;
+    const bool overheadAscentView = submarineBoarded && displayElapsed >= 1.8f;
+    // 수면을 통과할수록 어두운 심해 배경이 밝은 바깥 하늘색으로 바뀐다.
+    float skyBlend = 0.0f;
+    if (submarineBoarded) {
+        skyBlend = (displayElapsed - 5.4f) / 2.2f;
+        if (skyBlend < 0.0f) skyBlend = 0.0f;
+        if (skyBlend > 1.0f) skyBlend = 1.0f;
+        skyBlend = skyBlend * skyBlend * (3.0f - 2.0f * skyBlend);
+    }
+    const float clearR = 0.002f + 0.36f * skyBlend;
+    const float clearG = 0.0025f + 0.62f * skyBlend;
+    const float clearB = 0.0028f + 0.78f * skyBlend;
+    glClearColor(clearR, clearG, clearB, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    // 상승 장면에서 잠수정이 화면의 주인공이 되도록 화각을 유지한다.
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    gluPerspective(overheadAscentView ? 58.0 : 70.0,
+        (double)windowWidth / (double)windowHeight, 0.1, 220.0);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
@@ -2192,9 +2486,80 @@ void display()
     float stairStepBob = (playerStairHeight > 0.02f) ? 0.028f * fabsf(sinf(stairWalkPhase)) : 0.0f;
     float eyeY = getFloorY() + 0.78f + playerStairHeight + playerJumpHeight + stairStepBob;
 
-    gluLookAt(playerX, eyeY, playerZ,
-        playerX + dirX, eyeY + dirY, playerZ + dirZ,
-        0, 1, 0);
+    float boardingElapsed = submarineBoarded
+        ? getElapsedSeconds() - submarineBoardingStartTime : 0.0f;
+    // 탑승 후 1.8초 동안은 조종석 1인칭을 유지하고,
+    // 이후 1.25초 동안 카메라가 잠수정에서 빠져나와 미로 위쪽으로 부드럽게 이동한다.
+    const bool exteriorAscent = submarineBoarded && boardingElapsed >= 1.8f;
+    // 1.8초의 탑승 연출 이후 약 7.2초 동안 수면을 통과해 바깥까지 상승한다.
+    float ascentProgress = (boardingElapsed - 1.8f) / 7.2f;
+    if (ascentProgress < 0.0f) ascentProgress = 0.0f;
+    if (ascentProgress > 1.0f) ascentProgress = 1.0f;
+    const float ascentEase = ascentProgress * ascentProgress *
+        (3.0f - 2.0f * ascentProgress);
+    const float subCenterX = RESCUE_SUB_X + CELL * 0.5f;
+    const float subCenterZ = RESCUE_SUB_Z + CELL * 0.5f;
+    // 수면 높이(getFloorY()+13)를 확실히 넘어 바깥 공기 중까지 상승한다.
+    const float submarineRise = 23.0f * ascentEase;
+    const float submarineY = getFloorY() + 0.58f + submarineRise;
+    float cameraPullProgress = (boardingElapsed - 1.8f) / 1.25f;
+    if (cameraPullProgress < 0.0f) cameraPullProgress = 0.0f;
+    if (cameraPullProgress > 1.0f) cameraPullProgress = 1.0f;
+    const float cameraPullEase = cameraPullProgress * cameraPullProgress *
+        (3.0f - 2.0f * cameraPullProgress);
+
+    if (submarineBoarded && !exteriorAscent) {
+        // 탑승하는 순간까지는 1인칭: 플레이어 시점에서 조종석으로 전환.
+        float blend = boardingElapsed / 1.8f;
+        if (blend < 0.0f) blend = 0.0f;
+        if (blend > 1.0f) blend = 1.0f;
+        blend = blend * blend * (3.0f - 2.0f * blend);
+        const float cockpitX = subCenterX - 1.15f;
+        const float cockpitY = getFloorY() + 1.02f;
+        const float cockpitZ = subCenterZ - 0.48f;
+        const float camX = playerX + (cockpitX - playerX) * blend;
+        const float camY = eyeY + (cockpitY - eyeY) * blend;
+        const float camZ = playerZ + (cockpitZ - playerZ) * blend;
+        const float lookX = camX + dirX * (1.0f - blend);
+        const float lookY = camY + dirY * (1.0f - blend) + 0.04f * blend;
+        const float lookZ = camZ + dirZ * (1.0f - blend) - blend;
+        gluLookAt(camX, camY, camZ, lookX, lookY, lookZ, 0, 1, 0);
+    }
+    else if (exteriorAscent) {
+        // 조종석에서 카메라가 빠져나오는 시작 위치(1인칭 조종석 위치).
+        const float cockpitX = subCenterX - 1.15f;
+        const float cockpitY = getFloorY() + 1.02f;
+        const float cockpitZ = subCenterZ - 0.48f;
+
+        // 최종 카메라: 미로 전체가 아니라 잠수정 주변을 크게 보여주는 근접 3인칭 시점.
+        // 카메라는 출구 안쪽에서 잠수정을 내려다보며, 잠수정이 상승할 때 같은 높이 차이로 따라간다.
+        // 주변 벽과 통로가 함께 보여 미로 안에서 탈출하는 상황도 유지한다.
+        // 잠수정 중심의 가까운 후방 사선 시점. 미로는 아래 배경으로 남기고
+        // 화면의 주 피사체는 잠수정이 되도록 카메라 거리를 줄인다.
+        const float overheadX = subCenterX - 3.2f;
+        const float overheadY = submarineY + 5.0f;
+        const float overheadZ = subCenterZ + 8.0f;
+        const float overheadLookX = subCenterX;
+        const float overheadLookY = submarineY + 0.05f;
+        const float overheadLookZ = subCenterZ - 0.35f;
+
+        const float camX = cockpitX + (overheadX - cockpitX) * cameraPullEase;
+        const float camY = cockpitY + (overheadY - cockpitY) * cameraPullEase;
+        const float camZ = cockpitZ + (overheadZ - cockpitZ) * cameraPullEase;
+        // 시선도 잠수정에서 미로 중앙으로 천천히 이동시켜 갑작스러운 컷을 방지.
+        const float cockpitLookX = cockpitX;
+        const float cockpitLookY = cockpitY + 0.04f;
+        const float cockpitLookZ = cockpitZ - 1.0f;
+        const float lookX = cockpitLookX + (overheadLookX - cockpitLookX) * cameraPullEase;
+        const float lookY = cockpitLookY + (overheadLookY - cockpitLookY) * cameraPullEase;
+        const float lookZ = cockpitLookZ + (overheadLookZ - cockpitLookZ) * cameraPullEase;
+        gluLookAt(camX, camY, camZ, lookX, lookY, lookZ, 0, 1, 0);
+    }
+    else {
+        gluLookAt(playerX, eyeY, playerZ,
+            playerX + dirX, eyeY + dirY, playerZ + dirZ,
+            0, 1, 0);
+    }
 
     // 은은한 청록색 환경광 + 손전등 스포트라이트
     GLfloat lightPos[] = { playerX + 5.0f, getFloorY() + 2.5f,
@@ -2202,10 +2567,41 @@ void display()
     glLightfv(GL_LIGHT0, GL_POSITION, lightPos);
     setupLighting();
 
-    drawMaze();
-    drawWaterParticles();
-    if (currentFloor == 2)
-        drawNPC(npcX, getFloorY(), npcZ);
+    if (exteriorAscent) {
+        // 지상 장면도 기존 게임의 전체 밝기와 조명 설정을 그대로 사용한다.
+        // 섬과 야자수에만 별도의 은은한 발광 재질을 적용해 초록색을 살린다.
+        glDisable(GL_FOG);
+        drawMazeOverhead();
+        drawWaterParticles();
+        const float surfaceY = getFloorY() + 13.0f;
+
+        // 수면은 잠수정이 도달할 때까지 보이고, 수면 위로 올라온 뒤에는 아래쪽에 남는다.
+        drawOceanSurface(subCenterX, surfaceY, subCenterZ, 24.0f, ascentEase);
+
+        // 수면 통과 시 물보라가 바깥으로 퍼진다.
+        float splashProgress = (submarineRise - 11.5f) / 5.0f;
+        if (splashProgress >= 0.0f && splashProgress <= 1.0f)
+            drawSurfaceSplash(subCenterX, surfaceY, subCenterZ, splashProgress);
+
+        // 수면 위로 올라오면 바다, 작은 섬, 햇빛과 구름이 있는 밝은 외부 풍경으로 전환.
+        if (skyBlend > 0.01f) {
+            drawOpenSkySun(subCenterX + 5.0f, surfaceY + 18.0f,
+                subCenterZ - 15.0f, skyBlend);
+            drawOpenOceanIslandScene(subCenterX, surfaceY, subCenterZ, skyBlend);
+        }
+
+        // 잠수정 모델 자체가 수면 높이(+13)를 지나 최종적으로 수면 위(+23)까지 상승한다.
+        drawRescueSubmarine(subCenterX - CELL * 0.5f,
+            getFloorY() + submarineRise, subCenterZ - CELL * 0.5f, true);
+        drawSubmarineBubbles(subCenterX, submarineY, subCenterZ);
+        glEnable(GL_FOG);
+    }
+    else {
+        drawMaze();
+        drawWaterParticles();
+        if (currentFloor == 2)
+            drawNPC(npcX, getFloorY(), npcZ);
+    }
 
     // 보물을 획득한 순간에만 금빛 후광과 파티클이 나타난다.
     drawTreasureEffects();
@@ -2239,6 +2635,10 @@ void reshape(int width, int height)
 void restartGame()
 {
     currentFloor = 1;
+    submarineBoarded = false;
+    submarineBoardingStartTime = -1.0f;
+    gameWon = false;
+    gameLost = false;
     playerX = 3.0f;
     playerZ = 3.0f;
     playerAngle = 0.0f;
@@ -2280,6 +2680,37 @@ void keyboard(unsigned char key, int, int)
         setMessage(flashlightOn ? "Flashlight ON." : "Flashlight OFF.");
         break;
     case 'e': case 'E': interact(); break;
+    case 't': case 'T':
+        if (!gameWon && !gameLost && !submarineBoarded) {
+            // 테스트/시연용 순간이동: 각 층의 목표 지점 바로 앞에 배치한다.
+            keyW = keyA = keyS = keyD = false;
+            playerJumpHeight = 0.0f;
+            playerJumpVelocity = 0.0f;
+            playerStairHeight = 0.0f;
+            stairWalkPhase = 0.0f;
+            cameraPitch = 0.0f;
+            if (currentFloor == 1) {
+                float stairX, stairZ;
+                getStairOrigin(stairX, stairZ);
+                // 계단 하단 서쪽의 통로에서 계단을 향해 바라보도록 설정.
+                playerX = stairX - 5.8f;
+                playerZ = stairZ;
+                playerAngle = PI * 0.5f;
+                setMessage(stairUnlocked
+                    ? "TELEPORTED: Walk forward to climb the staircase."
+                    : "TELEPORTED: Staircase ahead. Find all 3 treasures to unlock it.");
+            }
+            else {
+                // 2층 E 타일의 서쪽 통로, 잠수정 탑승 거리 안쪽에 배치.
+                playerX = RESCUE_SUB_X - 1.2f;
+                playerZ = RESCUE_SUB_Z;
+                playerAngle = PI * 0.5f;
+                setMessage("TELEPORTED: Rescue submarine ahead. Press E to board.");
+            }
+            ignoreNextMouseMove = true;
+            glutWarpPointer(windowWidth / 2, windowHeight / 2);
+        }
+        break;
     case 32: // SPACE: 점프 / 계단 한 단 오르기
         if (!jumpKeyWasDown && !gameWon && !gameLost && playerJumpHeight <= 0.001f) {
             float stairX, stairZ;
@@ -2335,6 +2766,16 @@ void updateMovement()
     if (dt < 0.0f) dt = 0.0f;
     updateTreasureParticles(dt);
     updateWaterParticles(dt);
+
+    // 잠수정 내부 시점 전환 후 상승 연출까지 보여준 다음 클리어 처리한다.
+    if (submarineBoarded) {
+        if (getElapsedSeconds() - submarineBoardingStartTime >= 9.2f) {
+            gameWon = true;
+            setMessage("RESCUE SUBMARINE DEPARTED. YOU ESCAPED THE TITANIC!");
+        }
+        glutPostRedisplay();
+        return; // 탑승 중에는 플레이어와 추격 NPC의 이동을 정지
+    }
 
     // 일반 점프 물리. 계단에서는 점프 없이 자동으로 경사를 따라 올라간다.
     if (playerJumpHeight > 0.0f || playerJumpVelocity > 0.0f) {
@@ -2397,6 +2838,7 @@ void updateMovement()
 
 void mouseLook(int x, int y)
 {
+    if (submarineBoarded || gameWon || gameLost) return;
     int cx = windowWidth / 2, cy = windowHeight / 2;
     if (ignoreNextMouseMove) {
         ignoreNextMouseMove = false;
@@ -2438,17 +2880,19 @@ void init()
 
     initializeWaterParticles();
 
-    // sor_model.obj를 실행 파일의 작업 폴더에서 읽는다.
-    sorModelLoaded = loadSORModel("sor_model.obj");
-    if (!sorModelLoaded) {
-        // Visual Studio 프로젝트 폴더에서 실행하는 경우를 위한 상위 경로 탐색
-        sorModelLoaded = loadSORModel("../sor_model.obj");
-    }
-    if (!sorModelLoaded) {
-        printf("[SOR] sor_model.obj 파일을 찾지 못했습니다. 실행 폴더에 복사하세요.\\n");
-    }
-    else {
-        printf("[SOR] OBJ 모델 로드 완료: %d triangles\\n", (int)sorTriangles.size());
+    if (SOR_MODEL_FLOOR != 0) {
+        // sor_model.obj를 실행 파일의 작업 폴더에서 읽는다.
+        sorModelLoaded = loadSORModel("sor_model.obj");
+        if (!sorModelLoaded) {
+            // Visual Studio 프로젝트 폴더에서 실행하는 경우를 위한 상위 경로 탐색
+            sorModelLoaded = loadSORModel("../sor_model.obj");
+        }
+        if (!sorModelLoaded) {
+            printf("[SOR] sor_model.obj 파일을 찾지 못했습니다. 실행 폴더에 복사하세요.\\n");
+        }
+        else {
+            printf("[SOR] OBJ 모델 로드 완료: %d triangles\\n", (int)sorTriangles.size());
+        }
     }
 
     quadric = gluNewQuadric();
